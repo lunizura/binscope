@@ -1,0 +1,1 @@
+{"endian":"little","fields":[{"name":"magic","type":"char[4]"},{"name":"version","type":"u32"},{"name":"gold","type":"i64"},{"name":"pos","type":"f32[3]"}],"name":"SaveHeader"}

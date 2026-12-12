@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "binscope"
+version = "0.1.0"
+description = "Triage any binary in seconds — PE/ELF/Mach-O parsing, entropy, strings, diffing, signature scanning, HTML reports. Zero dependencies."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Muhammad Izzul Islam" }]
+keywords = ["reverse-engineering", "binary-analysis", "pe", "elf", "mach-o", "game-modding", "entropy", "triage"]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+    "Topic :: Software Development :: Debuggers",
+]
+dependencies = []
+
+[project.scripts]
+binscope = "binscope.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/lunizura/binscope"
+Issues = "https://github.com/lunizura/binscope/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
