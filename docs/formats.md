@@ -15,7 +15,16 @@ of crashing.
 - Mitigations from DllCharacteristics: ASLR, DEP, CFG, SEH
 - imphash (pefile-style)
 
-Not yet: resources tree, TLS callbacks, debug symbols, bound imports detail.
+- Resources tree (types/names/languages) + manifest and version-info strings
+- Rich header, TLS callbacks, delay imports, overlay detection
+- Authenticode certificate-table inventory (count/sizes; signature and
+  chain are **not** validated), debug directory incl. CodeView PDB
+  path/GUID/age, bound imports, load config (CFG/SEH/security cookie/
+  guard flags), exception directory (.pdata) summary
+- .NET detection: CLR header, metadata streams, ECMA-335 table row
+  counts, #Strings sample (rows themselves are not decoded)
+
+Not yet: PDB symbol detail, PKCS#7/Authenticode validation.
 
 ## ELF (Linux/Android .so, executables)
 
@@ -27,7 +36,15 @@ Not yet: resources tree, TLS callbacks, debug symbols, bound imports detail.
 - `.dynsym` imported symbols + exported functions, stack-canary hint
 - PIE detection
 
-Not yet: relocations, version symbols, DWARF.
+- Symbol tables (.symtab/.dynsym), relocations summary by type
+- Notes: GNU build-id, ABI tag; GNU property features (IBT/SHSTK/ISA)
+- Dynamic tags in detail (NEEDED/SONAME/RPATH/RUNPATH/FLAGS/FLAGS_1,
+  INIT/FINI + arrays, hash style, RELRO level/BIND_NOW), version needs
+  (VERNEED) and definitions (VERDEF), program-header summary, TLS
+  segment, ET_CORE core-dump note summary (register state counted, not
+  decoded)
+
+Not yet: DWARF.
 
 ## Mach-O (macOS/iOS)
 
@@ -35,11 +52,42 @@ Not yet: relocations, version symbols, DWARF.
 - Load commands: segments + sections, dylib loads (LC_LOAD_DYLIB & friends),
   LC_MAIN entry, PIE flag
 
-Not yet: symbol table, code signature parsing, chained fixups.
+- Detailed load commands (dylibs, rpaths, UUID, encryption, entry point…)
+- Code signature superblob inventory + entitlements extraction
+
+Not yet: symbol table detail, chained fixups, CMS validation.
+
+## WebAssembly (.wasm)
+
+- Module version, section inventory (id/name/offset/size), counts
+- Types, imports (module/name/kind), exports, custom sections, name
+  section function names where present
+
+## Java .class
+
+- Class/superclass/interfaces, Java version from major/minor
+- Constant-pool summary, fields/methods (name, descriptor, flags,
+  attributes). Note: `.class` shares the `CAFEBABE` magic with fat
+  Mach-O; binscope disambiguates via the version fields.
+
+## Android DEX
+
+- Header (version, endian, checksum/signature), section counts
+  (string/type/proto/field/method/class ids), map list, string and type
+  descriptor samples. Bytecode is not decoded.
+
+## Archives (zip / tar / gzip; xz / 7z / rar detected)
+
+- Zip: central-directory member listing (name, sizes, method, CRC,
+  timestamps, encryption flag), zip64, totals + compression ratio with
+  a possible-zip-bomb flag. Tar: ustar/pax/GNU-longname member listing.
+  Gzip: header fields + capped inflated preview, concatenated members.
+- **Listing only**: members are never extracted; zip/tar payloads are
+  never decompressed. xz/7z/rar are magic-detected only (no listing).
 
 ## Unknown formats
 
-Anything else still gets: hashes, overall/window entropy, categorised
-strings, signature scanning, struct overlays, diffing and HTML reports.
-That makes binscope useful on save files, archives, firmware blobs and
-proprietary game data too.
+Anything else still gets: hashes (incl. ssdeep), overall/window entropy,
+categorised + encoded strings, signature scanning, carving, struct
+overlays, diffing and HTML reports. That makes binscope useful on save
+files, firmware blobs and proprietary game data too.

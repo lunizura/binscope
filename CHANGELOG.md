@@ -1,5 +1,67 @@
 # Changelog
 
+## 0.3.0 — 2026-12-12
+
+Formats + analysis + audit release. Still zero dependencies.
+
+- **Critical fix**: PE optional-header layout was wrong (subsystem/
+  DllCharacteristics and data directories read 4 bytes late), so real PE
+  files parsed with no imports/exports/resources and wrong mitigations.
+  Fixed in both parsers and all fixture builders; cross-checked against
+  `objdump`/`readelf` on real binaries. See AUDIT.md for the full audit
+  (fuzzing, XSS/terminal-escape injection, regex DoS, caps everywhere).
+- New formats: WebAssembly, Java .class, Android DEX, .NET assemblies
+  (CLR/metadata/table counts), archives (zip/tar/gzip listing only with
+  zip-bomb warning; xz/7z/rar magic detection). `info` auto-detects all
+  of them; new `archive` subcommand.
+- Deep dive v0.3: PE Authenticode certificate-table inventory (not
+  validated), debug directory/PDB, bound imports, load config, exception
+  directory; ELF dynamic tags in detail, version needs/defs, program
+  headers, TLS segment, core-dump notes.
+- Analysis v0.3: ssdeep-format fuzzy hash + compare (compatible-ish, not
+  verified against libfuzzy; TLSH not implemented), impfuzzy,
+  export/section hashes, encoded (base64/hex) string decoding, embedded
+  file carving (listing only), x86/x64 prologue-heuristic function
+  candidates, function-level fuzzy diff. New `carve`, `fuzzy` and
+  `functions` subcommands; `strings --encoded`; `hash` gains
+  ssdeep/impfuzzy.
+- YARA-lite grows regex strings, hex jumps `[0-4]`, `#a` counts and
+  `$a at/in` conditions (still a documented subset; modules and hex
+  alternatives error clearly).
+- CLI: `diff --html` report, shell `completions` (bash/zsh/fish),
+  generated `man` page, global `--quiet`/`--verbose`, config file
+  (`./.binscope.json` or `~/.config/binscope/config.json`) for
+  json/no-color/quiet/verbose defaults and summary limits. `info --json`
+  gains capped `deep`, `format_extra`/`dotnet` and `analysis` keys;
+  ssdeep/function summary work is capped on large files with a note
+  pointing at the dedicated commands.
+- Performance: large-file hot paths 1.4–67× faster (see BENCHMARKS.md);
+  `info`/`report`/listing commands memory-map large files (all parsers
+  now accept mmap instead of silently returning empty results).
+- HTML report: format-detail, deep-dive v0.3, fuzzy-hash, heuristic
+  function, encoded-string and carved-embedded sections, all escaped
+  and row-capped.
+
+## 0.2.0 — 2026-12-12
+
+Deep-dive release. Still zero dependencies.
+
+- PE: resource tree (types/names/languages), manifest + version-info
+  extraction, Rich header, TLS callbacks, delay imports, overlay detection
+- ELF: symbol tables, relocations summary, notes (GNU build-id, ABI tag),
+  GNU property features (IBT/SHSTK/ISA level)
+- Mach-O: detailed load commands, code-signature superblob inventory,
+  entitlements extraction
+- YARA-lite: import simple YARA rules (text/hex strings, ascii/wide/nocase,
+  any/all/N of them, boolean conditions, filesize) — documented subset,
+  unsupported constructs error clearly
+- Analysis: entropy series CSV/JSON export, string language/script
+  heuristic (`strings --lang`), single-byte XOR key brute-force (`xor`)
+- CLI: new `yara` and `xor` subcommands, `entropy --csv/--step`,
+  `info` now includes the deep-dive data (`extra` in JSON)
+- HTML report: PE resources/version/manifest, PE/ELF deep-dive and
+  Mach-O load-command/code-signature sections
+
 ## 0.1.0 — 2026-12-11
 
 Initial release.

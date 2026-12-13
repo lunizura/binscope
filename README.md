@@ -1,8 +1,9 @@
 # binscope 🔭
 
-**Triage any binary in seconds** — PE / ELF / Mach-O parsing, entropy, strings,
-diffing, signature scanning, struct overlays, and beautiful HTML reports.
-**Zero dependencies.** Pure Python 3.10+ standard library.
+**Triage any binary in seconds** — PE / ELF / Mach-O / WebAssembly / Java /
+DEX / .NET / archive parsing, entropy, strings, diffing, signature
+scanning, carving, fuzzy hashing, struct overlays, and beautiful HTML
+reports. **Zero dependencies.** Pure Python 3.10+ standard library.
 
 [![CI](https://github.com/lunizura/binscope/actions/workflows/ci.yml/badge.svg)](https://github.com/lunizura/binscope/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
@@ -22,16 +23,46 @@ changed in this patch?* — without installing a 200 MB toolchain.
   (sections, segments, dynamic symbols, interpreter, PIE/NX/RELRO/canary),
   Mach-O 32/64 + fat binaries (segments, sections, dylibs). Unknown formats
   still get entropy/strings/hex.
+- **More formats (v0.3)**: WebAssembly modules (sections, imports, exports),
+  Java `.class` (constant pool, fields/methods), Android DEX (header, map
+  list, string/type samples), .NET assemblies inside PE (CLR header,
+  metadata streams, table row counts), and archives — zip/tar/gzip member
+  listing (nothing extracted, zip-bomb ratio warning), xz/7z/rar detected
+  by magic.
+- **Deep dive**: PE resources + manifest/version info, Rich header, TLS
+  callbacks, delay imports, overlay, Authenticode certificate-table
+  *inventory* (signature not validated), debug directory/PDB path, bound
+  imports, load config (CFG/SEH/security cookie), exception directory;
+  ELF symbols, relocations, build-id, GNU property, dynamic tags
+  (NEEDED/SONAME/RPATH/RUNPATH/RELRO/BIND_NOW), version needs/defs,
+  program headers, TLS segment, core-dump notes; Mach-O load commands,
+  code-signature + entitlements.
 - **Entropy analysis**: overall, per-section, and sliding-window Shannon
   entropy with packing/obfuscation heuristics (high-entropy executable
   sections, packer section names, suspiciously few imports…).
 - **Strings with brains**: ASCII + UTF-16LE extraction, categorised —
-  URLs, IPs, emails, file paths, registry keys, format strings, and
-  known APIs grouped by capability (injection, network, crypto,
-  persistence, anti-debug…).
-- **Capability hints** from imports, **imphash**, md5/sha1/sha256.
+  URLs, IPs, emails, file paths, registry keys, format strings, and known
+  APIs grouped by capability (injection, network, crypto, persistence,
+  anti-debug…). Plus base64/hex blobs that decode to printable text
+  (`strings --encoded`), a language/script heuristic, and single-byte
+  XOR key brute-force.
+- **Fuzzy hashing**: ssdeep-format hash + comparison, impfuzzy
+  (import-list fuzzy hash), export/section hashes. Honest caveat: the
+  ssdeep implementation is *compatible-ish* — same format and algorithm,
+  not verified byte-for-byte against libfuzzy. TLSH is deliberately not
+  implemented (a half-right TLSH would be worse than none).
+- **Function candidates (heuristic)**: x86/x64 prologue-pattern scan with
+  confidence ranking — labelled heuristic everywhere, *not* a disassembler.
+- **Carving**: list embedded PE/ELF/ZIP/gzip/PNG/PDF files inside a blob
+  (structurally validated, listing only — nothing written to disk).
+- **YARA-lite**: run YARA rules — text/hex/regex strings, ascii/wide/nocase,
+  hex jumps `[0-4]`, `any/all/N of them`, `#a` counts, `$a at/in`, boolean
+  + `filesize` conditions. Honest documented subset (no modules, no hex
+  alternatives); unsupported constructs error clearly.
 - **Binary diffing** for patch analysis: similarity %, coalesced changed
-  regions, section-level comparison, strings/imports added & removed.
+  regions, section-level comparison, strings/imports added & removed,
+  ssdeep similarity, optional HTML diff report and heuristic
+  function-level fuzzy diff (`fuzzy --diff`).
 - **Signature scanner**: hex patterns with `??` and nibble wildcards
   (`4D 5A ?? ?F`), JSON signature files, built-in set (crypto constants,
   archive headers, Unity IL2CPP / UPX markers…).
@@ -40,11 +71,14 @@ changed in this patch?* — without installing a 200 MB toolchain.
   proprietary game formats.
 - **HTML reports**: one self-contained dark-theme file (inline CSS/SVG,
   zero external assets) with an entropy chart, sections, imports,
-  capabilities and filterable strings. Share it anywhere.
+  capabilities, deep-dive/format/fuzzy/carved sections and filterable
+  strings. Share it anywhere.
 - **Agent skills included**: `skills/` ships SKILL.md playbooks
   (binary-triage, patch-diff, signature-hunt) so AI coding agents can
   drive binscope correctly.
-- **`--json` everywhere**, colourised terminal output, sensible exit codes.
+- **`--json` everywhere**, colourised terminal output, `--quiet`/`--verbose`,
+  a config file for defaults/limits, shell completions, a man page, and
+  sensible exit codes. Large files are memory-mapped where possible.
 
 ## Quickstart
 
@@ -53,9 +87,17 @@ pip install git+https://github.com/lunizura/binscope   # or: pipx install .
 binscope info game.exe
 binscope report game.exe            # -> game-binscope.html
 binscope strings game.dll --category url
-binscope diff old.dll new.dll       # what did the patch change?
+binscope diff old.dll new.dll --html diff.html   # what did the patch change?
 binscope scan game.exe -p "55 48 89 E5 ?? ??"
+binscope yara rules.yar game.exe     # YARA-lite subset
+binscope carve firmware.bin          # embedded files, listing only
+binscope fuzzy old.exe new.exe       # ssdeep similarity 0-100
+binscope functions game.exe          # heuristic function candidates
+binscope archive bundle.zip          # list members, extract nothing
+binscope xor packed.bin              # find single-byte XOR key
 binscope struct save.dat examples/save-header.json
+binscope completions bash            # or zsh / fish
+binscope man | man -l -              # generated man page
 ```
 
 No install? It runs straight from a checkout:
@@ -87,7 +129,11 @@ binscope sample.exe
     process-injection: VirtualAllocEx, WriteProcessMemory, CreateRemoteThread
     network: WSAStartup, connect, send
     anti-debug: IsDebuggerPresent
-  sha256      9bd033b3cd6f17da9344ba1ef1e71f37e90f68692ebb95e0a61111b516a42472
+  ssdeep      24:OnE1DWNQRb2Xp2vRWpX3f:OnE1DWNQRb2IJq
+  impfuzzy    3:siBJJZ20dFvAaHFAEBAtJagzFi1/0yX/IN21n:tD/H6EBR/0yPL1n
+  functions   1 candidate(s) (prologue heuristic, not a disassembler)
+  hint only 7 imported functions — typical of packed binaries
+  sha256      4d3c2569832a81c3a02e13042811ca855a56e6d1f28e81dc607443adbadf82dc
 ```
 
 ![binscope info in terminal](docs/assets/terminal.png)
@@ -96,28 +142,42 @@ binscope sample.exe
 
 | Command | What it does |
 |---|---|
-| `binscope info FILE` | format, sections, imports, mitigations, hints, hashes |
-| `binscope strings FILE [-n N] [--category CAT]` | categorised ASCII/UTF-16LE strings |
-| `binscope entropy FILE [--window N]` | sliding-window entropy chart in terminal |
-| `binscope diff A B` | similarity, changed regions, section/string/import diff |
+| `binscope info FILE` | format, sections, imports, mitigations, deep dive, fuzzy hashes, hints |
+| `binscope strings FILE [-n N] [--category CAT] [--lang] [--encoded]` | categorised ASCII/UTF-16LE strings; decoded base64/hex blobs |
+| `binscope entropy FILE [--window N] [--csv]` | sliding-window entropy chart / CSV series |
+| `binscope diff A B [--html out.html]` | similarity, changed regions, section/string/import diff, HTML report |
 | `binscope scan FILE... [-p PATTERN] [-s sigs.json]` | hex signature scanning |
+| `binscope yara RULES FILE...` | YARA-lite rule matching (documented subset) |
+| `binscope xor FILE` | ranked single-byte XOR keys |
 | `binscope struct FILE def.json [--offset 0x..]` | parse a struct overlay |
 | `binscope report FILE [-o out.html]` | self-contained HTML report |
-| `binscope hash FILE` | md5/sha1/sha256 + imphash |
+| `binscope hash FILE` | md5/sha1/sha256 + imphash/impfuzzy/ssdeep |
 | `binscope hexdump FILE [--offset] [--length]` | hex dump a region |
+| `binscope carve FILE [--types pe,elf,zip,...]` | list embedded files (listing only) |
+| `binscope fuzzy FILE [FILE2] [--diff]` | ssdeep hash; compare two files |
+| `binscope functions FILE [--arch x64\|x86]` | heuristic function candidates |
+| `binscope archive FILE` | list archive members (nothing extracted) |
+| `binscope completions {bash,zsh,fish}` | shell completion script |
+| `binscope man` | man page (roff) |
 
-Every command accepts `--json`. `diff`/`scan` exit `1` when files differ /
-nothing matches, so they compose in scripts and CI.
+Every command accepts `--json`; global `--no-color`, `--quiet`,
+`--verbose` and `--config PATH` work before or after the subcommand.
+`diff` exits `1` when files differ, `scan`/`yara` when nothing matches,
+`carve`/`functions` when nothing is found — so they compose in scripts
+and CI. Defaults and summary work/row limits can live in
+`./.binscope.json` or `~/.config/binscope/config.json`
+(see [usage guide](docs/usage.md#configuration)).
 
 ## How is this different from pefile / LIEF / rabin2?
 
 Honestly: those are deeper. pefile parses PE far more completely, LIEF can
 *modify* binaries, rabin2 (radare2) is a full RE framework. binscope is the
 opposite trade-off — **zero dependencies, one command, instant triage**,
-cross-format (PE+ELF+Mach-O in one tool), with diffing, signature scanning,
-struct overlays and shareable HTML reports built in. If you need to patch
-imports or disassemble, reach for LIEF/radare2/Ghidra; if you need to know
-what a file *is* in five seconds on any machine with Python, that's binscope.
+cross-format (PE+ELF+Mach-O+WASM+Java+DEX+.NET+archives in one tool), with
+diffing, signature scanning, carving, fuzzy hashing, struct overlays and
+shareable HTML reports built in. If you need to patch imports or
+disassemble, reach for LIEF/radare2/Ghidra; if you need to know what a
+file *is* in five seconds on any machine with Python, that's binscope.
 
 ## Library use
 
@@ -126,6 +186,8 @@ import binscope
 info = binscope.parse(open("game.exe", "rb").read())
 print(info["format"], info["arch"], [s["name"] for s in info["sections"]])
 print(binscope.capabilities(info))
+print(binscope.ssdeep_hash(open("game.exe", "rb").read()))
+print(binscope.parse_wasm(open("mod.wasm", "rb").read())["counts"])
 ```
 
 ## Agent skills
@@ -137,16 +199,16 @@ signatures using binscope's JSON output instead of guessing.
 
 ## Roadmap
 
-- [ ] PE resources / TLS callbacks / debug directory detail
-- [ ] ELF relocations and version symbols
-- [ ] YARA-lite rule import for the scanner
-- [ ] Overlay detection + appended-archive carving
 - [ ] `binscope watch` — re-diff a file when a game updates
+- [ ] DWARF / PDB symbol detail
+- [ ] xz/7z/rar member listing (currently magic detection only)
+- [ ] Verify ssdeep output byte-for-byte against libfuzzy
 
 ## Docs
 
 - [Usage guide](docs/usage.md) · [Format coverage](docs/formats.md) ·
-  [Signatures](docs/signatures.md) · [Changelog](CHANGELOG.md)
+  [Signatures](docs/signatures.md) · [Changelog](CHANGELOG.md) ·
+  [Audit notes](AUDIT.md) · [Benchmarks](BENCHMARKS.md)
 
 ## License
 

@@ -19,18 +19,37 @@ _SCALARS = {"u8": "B", "u16": "H", "u32": "I", "u64": "Q",
 
 
 def _parse_type(type_str: str) -> tuple[str, int]:
+    if not isinstance(type_str, str):
+        raise ValueError(f"field type must be a string, got {type_str!r}")
     type_str = type_str.strip().lower()
     count = 1
     if "[" in type_str:
         base, _, rest = type_str.partition("[")
-        count = int(rest.rstrip("]"))
+        if not rest.endswith("]") or not rest[:-1].isdigit():
+            raise ValueError(f"invalid array count in type {type_str!r} "
+                             "(want e.g. 'u32[3]', count >= 0)")
+        count = int(rest[:-1])
+        if count > 1_000_000:
+            raise ValueError(f"array count too large in type {type_str!r} "
+                             "(max 1000000)")
         type_str = base
     return type_str, count
 
 
+def _fields(definition: dict) -> list:
+    if not isinstance(definition, dict) \
+            or not isinstance(definition.get("fields"), list):
+        raise ValueError("struct definition needs a 'fields' list")
+    for field in definition["fields"]:
+        if not isinstance(field, dict) or "name" not in field \
+                or "type" not in field:
+            raise ValueError("each field needs 'name' and 'type'")
+    return definition["fields"]
+
+
 def struct_size(definition: dict) -> int:
     total = 0
-    for field in definition["fields"]:
+    for field in _fields(definition):
         base, count = _parse_type(field["type"])
         if base in ("char", "bytes"):
             total += count
@@ -42,14 +61,18 @@ def struct_size(definition: dict) -> int:
 
 
 def parse_struct(data: bytes, definition: dict, offset: int = 0) -> dict:
-    endian = "<" if definition.get("endian", "little") == "little" else ">"
+    endian_name = definition.get("endian", "little") \
+        if isinstance(definition, dict) else None
+    if endian_name not in ("little", "big"):
+        raise ValueError(f"endian must be 'little' or 'big', got {endian_name!r}")
+    endian = "<" if endian_name == "little" else ">"
     size = struct_size(definition)
-    if offset < 0 or offset + size > len(data):
+    if not isinstance(offset, int) or offset < 0 or offset + size > len(data):
         raise ValueError(f"struct of {size} bytes at offset {offset} exceeds "
                          f"file size {len(data)}")
     fields = []
     pos = offset
-    for field in definition["fields"]:
+    for field in _fields(definition):
         base, count = _parse_type(field["type"])
         if base == "char":
             raw = data[pos:pos + count]
@@ -78,7 +101,6 @@ def parse_struct(data: bytes, definition: dict, offset: int = 0) -> dict:
 def load_definition(path: str) -> dict:
     with open(path, encoding="utf-8") as fh:
         definition = json.load(fh)
-    if "fields" not in definition:
-        raise ValueError("struct definition needs a 'fields' list")
-    struct_size(definition)  # validate types early
+    _fields(definition)       # validate shape early
+    struct_size(definition)   # validate types early
     return definition

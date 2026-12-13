@@ -1,10 +1,22 @@
-"""Entropy, strings, hashes and capability heuristics."""
+"""Entropy, strings, hashes and capability heuristics.
+
+Performance notes (v0.3): hot paths are written for large inputs
+(100 MiB+).  Entropy uses an adaptive histogram (``set`` + ``bytes.count``
+for low-distinct data such as zero padding, chunked ``Counter`` otherwise),
+string categorisation puts substring guards in front of the regexes plus a
+bounded result cache, and string extraction merges the ASCII/UTF-16
+streams instead of sorting.  Functions accept bytes-like objects
+(``bytes``, ``bytearray``, ``mmap.mmap``, ``memoryview``) so callers can
+memory-map large files instead of copying them into RAM.  See
+BENCHMARKS.md for before/after numbers and memory behaviour.
+"""
 from __future__ import annotations
 
 import hashlib
 import math
 import re
 from collections import Counter
+from functools import lru_cache
 
 CAPABILITY_APIS = {
     "process-injection": ["VirtualAllocEx", "WriteProcessMemory", "CreateRemoteThread",
@@ -28,51 +40,187 @@ CAPABILITY_APIS = {
 _STRING_RES = {
     "url": re.compile(r"https?://[^\s\"'<>]+", re.I),
     "ipv4": re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
-    "email": re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+"),
+    # Bounded quantifiers: an unbounded [\w.+-]+@ backtracks quadratically
+    # over a long word-char run with no '@' (a crafted string in a binary).
+    "email": re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63})+"),
     "windows-path": re.compile(r"[A-Za-z]:\\[^\s\"'<>|]+"),
     "unix-path": re.compile(r"/(?:usr|etc|var|home|tmp|opt|bin|lib)/[^\s\"'<>]+"),
     "registry": re.compile(r"(?:HKEY_[A-Z_]+|HKLM|HKCU)\\[^\s\"']+", re.I),
     "format-string": re.compile(r"%(?:\d+\$)?[-+ #0]*\d*(?:\.\d+)?[diouxXeEfFgGcs%]"),
 }
 
+# lower-cased API name -> capability groups, in CAPABILITY_APIS order.
+_API_GROUPS: dict[str, tuple[str, ...]] = {}
+for _group, _apis in CAPABILITY_APIS.items():
+    for _api in _apis:
+        _API_GROUPS.setdefault(_api.lower(), ())
+        if f"api:{_group}" not in _API_GROUPS[_api.lower()]:
+            _API_GROUPS[_api.lower()] += (f"api:{_group}",)
+_MAX_API_LEN = max(len(api) for apis in CAPABILITY_APIS.values() for api in apis)
+_CAPABILITY_LOOKUP = {group: [api.lower() for api in apis]
+                      for group, apis in CAPABILITY_APIS.items()}
 
-def entropy(data: bytes) -> float:
-    if not data:
+# ---------------------------------------------------------------- entropy --
+
+# _C_LOG2_C[c] == c * log2(c), grown on demand up to a cap.  Entropy is
+# log2(n) - sum(c*log2(c))/n, so with the table the sum is a C-level
+# map+sum instead of a Python generator calling math.log2 per distinct byte.
+_C_LOG2_C = [0.0, 0.0]
+_C_LOG2_C_CAP = 1 << 20
+_COUNT_CHUNK = 4 << 20
+
+
+def _entropy_from_counts(counts, n: int) -> float:
+    """Shannon entropy from a byte histogram (mapping byte -> count)."""
+    if n == 0 or len(counts) <= 1:
         return 0.0
-    counts = Counter(data)
+    values = counts.values()
+    biggest = max(values)
+    if biggest <= _C_LOG2_C_CAP:
+        table = _C_LOG2_C
+        if biggest >= len(table):
+            table.extend(c * math.log2(c) for c in range(len(table), biggest + 1))
+        total = sum(map(table.__getitem__, values))
+    else:
+        total = sum(c * math.log2(c) for c in values if c > 1)
+    result = math.log2(n) - total / n
+    # Clamp float noise at the mathematical bounds [0, 8].
+    return 0.0 if result < 0.0 else 8.0 if result > 8.0 else result
+
+
+def _slice_bytes(data, start: int, stop: int) -> bytes:
+    """data[start:stop] as bytes (copying at most the requested range)."""
+    chunk = data[start:stop]
+    return chunk if type(chunk) is bytes else bytes(chunk)
+
+
+def _counts(data, start: int = 0, stop: int | None = None) -> dict[int, int]:
+    """Byte histogram of data[start:stop], auxiliary memory O(chunk).
+
+    ``Counter`` over bytes costs a Python-level increment per byte.  For
+    low-distinct data (zero padding, text, sparse sections) ``set`` +
+    ``bytes.count`` per distinct value is several times faster, so a
+    sample decides: if the first 256 KiB use <= 32 distinct bytes, the
+    full distinct set is verified chunk-wise and counted with count();
+    otherwise (or if the tail turns out high-distinct) it falls back to
+    chunked Counter.  Chunking also keeps mmap/memoryview inputs from
+    being copied wholesale.
+    """
+    if stop is None:
+        stop = len(data)
+    n = stop - start
+    if n <= 0:
+        return {}
+    if n > (256 << 10):
+        sample = _slice_bytes(data, start, start + (256 << 10))
+        if len(set(sample)) <= 32:
+            distinct: set[int] = set()
+            for off in range(start, stop, _COUNT_CHUNK):
+                distinct |= set(_slice_bytes(data, off, min(off + _COUNT_CHUNK, stop)))
+                if len(distinct) > 32:
+                    break
+            if len(distinct) <= 32:
+                counts = dict.fromkeys(distinct, 0)
+                for off in range(start, stop, _COUNT_CHUNK):
+                    chunk = _slice_bytes(data, off, min(off + _COUNT_CHUNK, stop))
+                    for value in distinct:
+                        counts[value] += chunk.count(value)
+                return counts
+    if n <= _COUNT_CHUNK:
+        return Counter(_slice_bytes(data, start, stop))
+    total: Counter = Counter()
+    for off in range(start, stop, _COUNT_CHUNK):
+        total.update(Counter(_slice_bytes(data, off, min(off + _COUNT_CHUNK, stop))))
+    return total
+
+
+def _count_zero(data, start: int, stop: int) -> int:
+    """Count zero bytes in data[start:stop] without copying it all."""
+    count = getattr(data, "count", None)  # bytes/bytearray; mmap has none
+    if count is not None:
+        return count(0, start, stop)
+    return sum(_slice_bytes(data, off, min(off + _COUNT_CHUNK, stop)).count(0)
+               for off in range(start, stop, _COUNT_CHUNK))
+
+
+def entropy(data) -> float:
+    """Overall Shannon entropy (0.0-8.0) of a bytes-like object.
+
+    Auxiliary memory is O(1) (a 256-entry histogram plus one counting
+    chunk), regardless of input size, so ``mmap`` objects are fine.
+    """
     n = len(data)
-    return -sum((c / n) * math.log2(c / n) for c in counts.values())
+    if not n:
+        return 0.0
+    return _entropy_from_counts(_counts(data), n)
 
 
-def entropy_windows(data: bytes, window: int = 1024) -> list[dict]:
+def entropy_windows(data, window: int = 1024) -> list[dict]:
+    """Entropy per non-overlapping ``window``-byte block."""
+    if not isinstance(window, int) or isinstance(window, bool) or window <= 0:
+        raise ValueError(f"window must be a positive int, got {window!r}")
+    if len(data) // window > 1_000_000:
+        raise ValueError("window too small for file size "
+                         "(would produce over 1,000,000 windows)")
     out = []
-    for off in range(0, max(len(data), 1), window):
-        chunk = data[off:off + window]
-        if not chunk:
-            break
-        out.append({"offset": off, "entropy": round(entropy(chunk), 4)})
+    append = out.append
+    for off in range(0, len(data), window):
+        chunk = _slice_bytes(data, off, off + window)
+        if chunk.count(chunk[0]) == len(chunk):
+            # Constant window (padding/bss): entropy is exactly 0 and the
+            # C memchr count is far cheaper than a histogram.
+            append({"offset": off, "entropy": 0.0})
+        else:
+            append({"offset": off,
+                    "entropy": round(
+                        _entropy_from_counts(Counter(chunk), len(chunk)), 4)})
     return out
 
 
-def packing_hints(info: dict, data: bytes) -> list[str]:
+def packing_hints(info: dict, data, *, overall_entropy: float | None = None) -> list[str]:
+    """Packing heuristics; also fills in per-section entropy in ``info``.
+
+    ``overall_entropy`` lets callers that already computed ``entropy(data)``
+    (e.g. the CLI) avoid a second full pass over a large file.
+    """
     hints = []
-    overall = entropy(data)
+    overall = entropy(data) if overall_entropy is None else overall_entropy
     if overall > 7.2:
         hints.append(f"very high overall entropy ({overall:.2f}) — likely packed/compressed/encrypted")
     elif overall > 6.8:
         hints.append(f"high overall entropy ({overall:.2f}) — possibly packed or media-heavy")
+    # Bound total section-entropy work: overlapping sections in a crafted
+    # header could otherwise each re-scan the whole file.  Identical
+    # ranges are cached; past the byte budget, sections are skipped.
+    entropy_cache: dict[tuple[int, int], float] = {}
+    budget = 64 * 1024 * 1024
     for s in info.get("sections", []):
-        chunk = data[s["offset"]:s["offset"] + s["size"]] if s.get("size") else b""
-        if len(chunk) >= 512:
-            e = entropy(chunk)
+        offset, size = s.get("offset", 0), s.get("size", 0)
+        if not isinstance(offset, int) or not isinstance(size, int) \
+                or offset < 0 or size <= 0:
+            continue
+        chunk_len = max(0, min(size, len(data) - offset))
+        if chunk_len >= 512:
+            key = (offset, chunk_len)
+            fresh = False
+            if key in entropy_cache:
+                e = entropy_cache[key]
+            elif budget >= chunk_len:
+                budget -= chunk_len
+                e = _entropy_from_counts(
+                    _counts(data, offset, offset + chunk_len), chunk_len)
+                entropy_cache[key] = e
+                fresh = True
+            else:
+                continue
             s["entropy"] = round(e, 4)
             if e > 7.4 and "x" in s.get("flags", ""):
-                hints.append(f"executable section {s['name']} entropy {e:.2f} — packed code?")
+                hints.append(f"executable section {s.get('name','')} entropy {e:.2f} — packed code?")
             elif e > 7.6:
-                hints.append(f"section {s['name']} entropy {e:.2f} — compressed/encrypted data?")
-            if s["size"] and chunk.count(0) / len(chunk) > 0.9:
-                hints.append(f"section {s['name']} is >90% zeros — overlay/bss-like")
-    names = " ".join(s["name"].lower() for s in info.get("sections", []))
+                hints.append(f"section {s.get('name','')} entropy {e:.2f} — compressed/encrypted data?")
+            if fresh and _count_zero(data, offset, offset + chunk_len) / chunk_len > 0.9:
+                hints.append(f"section {s.get('name','')} is >90% zeros — overlay/bss-like")
+    names = " ".join(str(s.get("name", "")).lower() for s in info.get("sections", []))
     for packer in ("upx", "aspack", "themida", "vmp", "enigma", "mpress", "petite"):
         if packer in names:
             hints.append(f"section name suggests packer: {packer}")
@@ -83,33 +231,146 @@ def packing_hints(info: dict, data: bytes) -> list[str]:
     return hints
 
 
-def extract_strings(data: bytes, min_len: int = 4) -> list[dict]:
-    results = []
-    for m in re.finditer(rb"[\x20-\x7e]{%d,}" % min_len, data):
-        results.append({"offset": m.start(), "encoding": "ascii",
-                        "value": m.group().decode("ascii")})
-    utf16 = re.compile(rb"(?:[\x20-\x7e]\x00){%d,}" % min_len)
-    for m in utf16.finditer(data):
-        results.append({"offset": m.start(), "encoding": "utf16le",
-                        "value": m.group().decode("utf-16-le", "replace")})
-    results.sort(key=lambda r: r["offset"])
-    for r in results:
-        r["categories"] = categorise(r["value"])
-    return results
+# ---------------------------------------------------------------- strings --
+
+@lru_cache(maxsize=32)
+def _string_res(min_len: int):
+    # The UTF-16 pattern is written P(0P){min-1,}0 rather than (P0){min,}:
+    # identical matches, but starting with a printable-char class lets the
+    # regex engine skip non-printable regions with a charset search instead
+    # of trying (and failing) at every offset — ~10x faster on zero padding.
+    return (re.compile(rb"[\x20-\x7e]{%d,}" % min_len),
+            re.compile(rb"[\x20-\x7e](?:\x00[\x20-\x7e]){%d,}\x00" % (min_len - 1)))
+
+
+def _validate_min_len(min_len: int) -> None:
+    if not isinstance(min_len, int) or isinstance(min_len, bool) \
+            or not 1 <= min_len <= 1_000_000:
+        raise ValueError(f"min_len must be an int in [1, 1000000], got {min_len!r}")
+
+
+# Bounded categorise() cache: real binaries repeat the same strings many
+# times.  Cleared wholesale when full, so memory stays bounded (~a few MiB)
+# even on inputs with millions of distinct strings.
+_CATEGORISE_CACHE: dict[str, tuple[str, ...]] = {}
+_CATEGORISE_CACHE_CAP = 65536
 
 
 def categorise(value: str) -> list[str]:
-    cats = [name for name, rx in _STRING_RES.items() if rx.search(value)]
-    lowered = value.lower()
-    for group, apis in CAPABILITY_APIS.items():
-        if any(api.lower() == lowered for api in apis):
-            cats.append(f"api:{group}")
+    cached = _CATEGORISE_CACHE.get(value)
+    if cached is not None:
+        return list(cached)
+    # Category markers live near the start of any real string; bounding
+    # the scan keeps every regex linear-ish on megabyte-long strings.
+    # Each regex also has a cheap necessary-condition substring guard, so
+    # most strings skip most regexes entirely.
+    scanned = value[:16384]
+    cats = []
+    if "://" in scanned and _STRING_RES["url"].search(scanned):
+        cats.append("url")
+    if "." in scanned and _STRING_RES["ipv4"].search(scanned):
+        cats.append("ipv4")
+    if "@" in scanned and _STRING_RES["email"].search(scanned):
+        cats.append("email")
+    if ":\\" in scanned and _STRING_RES["windows-path"].search(scanned):
+        cats.append("windows-path")
+    if "/" in scanned and _STRING_RES["unix-path"].search(scanned):
+        cats.append("unix-path")
+    if "\\" in scanned and _STRING_RES["registry"].search(scanned):
+        cats.append("registry")
+    if "%" in scanned and _STRING_RES["format-string"].search(scanned):
+        cats.append("format-string")
+    if len(value) <= _MAX_API_LEN:
+        cats.extend(_API_GROUPS.get(value.lower(), ()))
+    if len(_CATEGORISE_CACHE) >= _CATEGORISE_CACHE_CAP:
+        _CATEGORISE_CACHE.clear()
+    _CATEGORISE_CACHE[value] = tuple(cats)
     return cats
 
 
-def hashes(data: bytes) -> dict:
-    return {name: hashlib.new(name, data).hexdigest()
-            for name in ("md5", "sha1", "sha256")}
+def _iter_strings(data, min_len: int, with_categories: bool):
+    """Yield string dicts in offset order, merging the ASCII/UTF-16 streams.
+
+    Both regex streams are individually offset-ordered, so a merge replaces
+    the old collect-then-sort.  Ties (same offset) yield ASCII first, exactly
+    as the previous stable sort did.  Lazy: callers may stop early (``limit``)
+    without scanning the rest of a large file.
+    """
+    _validate_min_len(min_len)
+    ascii_rx, utf16_rx = _string_res(min_len)
+    ascii_iter = ascii_rx.finditer(data)
+    utf16_iter = utf16_rx.finditer(data)
+    a = next(ascii_iter, None)
+    u = next(utf16_iter, None)
+    while a is not None or u is not None:
+        if u is None or (a is not None and a.start() <= u.start()):
+            value = a.group().decode("ascii")
+            offset, encoding = a.start(), "ascii"
+            a = next(ascii_iter, None)
+        else:
+            value = u.group().decode("utf-16-le", "replace")
+            offset, encoding = u.start(), "utf16le"
+            u = next(utf16_iter, None)
+        yield {"offset": offset, "encoding": encoding, "value": value,
+               "categories": categorise(value) if with_categories else []}
+
+
+def extract_strings(data, min_len: int = 4, *, limit: int | None = None,
+                    with_categories: bool = True) -> list[dict]:
+    """Extract ASCII + UTF-16LE strings, offset-ordered, with categories.
+
+    ``limit`` caps how many strings are returned *and* stops the scan once
+    reached, so ``extract_strings(huge, limit=100)`` does not walk the whole
+    file.  Without a limit the result list is necessarily O(number of
+    strings) — a 1 GiB random file yields ~12M strings; pass ``limit`` (or
+    stream via the CLI text mode) when that is too much.  ``with_categories``
+    may be set False by callers that only need values/offsets.
+    """
+    _validate_min_len(min_len)
+    if limit is not None and limit <= 0:
+        return []
+    results = []
+    append = results.append
+    for entry in _iter_strings(data, min_len, with_categories):
+        append(entry)
+        if limit is not None and len(results) >= limit:
+            break
+    return results
+
+
+def _string_values(data, min_len: int) -> set[str]:
+    """Set of extracted string values only (no dicts/categories/sort).
+
+    Used by diffing, which compares value sets: much cheaper than building
+    categorised dicts for both files.
+    """
+    ascii_rx, utf16_rx = _string_res(min_len)
+    values = {m.group().decode("ascii") for m in ascii_rx.finditer(data)}
+    values.update(m.group().decode("utf-16-le", "replace")
+                  for m in utf16_rx.finditer(data))
+    return values
+
+
+# ----------------------------------------------------------------- hashes --
+
+_HASH_CHUNK = 1 << 20
+
+
+def hashes(data) -> dict:
+    """md5/sha1/sha256 in a single chunked pass over the input.
+
+    Feeding all three hashers from the same 1 MiB memoryview windows reads
+    the input once instead of three times and keeps auxiliary memory O(1)
+    for mmap/memoryview inputs.
+    """
+    hashers = [hashlib.new(name) for name in ("md5", "sha1", "sha256")]
+    view = memoryview(data)
+    for off in range(0, len(view), _HASH_CHUNK):
+        chunk = view[off:off + _HASH_CHUNK]
+        for hasher in hashers:
+            hasher.update(chunk)
+    return {name: hasher.hexdigest()
+            for name, hasher in zip(("md5", "sha1", "sha256"), hashers)}
 
 
 def imphash(info: dict) -> str | None:
@@ -134,19 +395,33 @@ def capabilities(info: dict) -> dict[str, list[str]]:
     funcs.extend(info.get("imported_symbols", []))
     found: dict[str, list[str]] = {}
     lower = {f.lower(): f for f in funcs}
-    for group, apis in CAPABILITY_APIS.items():
-        hits = [lower[a.lower()] for a in apis if a.lower() in lower]
+    for group, apis in _CAPABILITY_LOOKUP.items():
+        hits = [lower[api] for api in apis if api in lower]
         if hits:
             found[group] = hits
     return found
 
 
-def hexdump(data: bytes, offset: int = 0, length: int = 256) -> str:
+# --------------------------------------------------------------- hexdump --
+
+_PRINTABLE = bytes(b if 32 <= b < 127 else 0x2E for b in range(256))
+
+
+def hexdump(data, offset: int = 0, length: int = 256, *,
+            base_offset: int | None = None) -> str:
+    """Hex dump ``data[offset:offset+length]``.
+
+    ``base_offset`` overrides the address shown for the first byte, so the
+    CLI can dump a window read from a huge file without loading it whole:
+    ``hexdump(window_bytes, 0, n, base_offset=file_offset)``.
+    """
+    if offset < 0 or length < 0:
+        raise ValueError(f"offset/length must be non-negative, got {offset}/{length}")
+    chunk = _slice_bytes(data, offset, offset + length)
+    base = offset if base_offset is None else base_offset
     lines = []
-    chunk = data[offset:offset + length]
     for i in range(0, len(chunk), 16):
         row = chunk[i:i + 16]
-        hexs = " ".join(f"{b:02x}" for b in row)
-        text = "".join(chr(b) if 32 <= b < 127 else "." for b in row)
-        lines.append(f"{offset + i:08x}  {hexs:<47}  |{text}|")
+        text = row.translate(_PRINTABLE).decode("ascii")
+        lines.append(f"{base + i:08x}  {row.hex(' '):<47}  |{text}|")
     return "\n".join(lines)

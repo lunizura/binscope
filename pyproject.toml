@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "binscope"
-version = "0.1.0"
-description = "Triage any binary in seconds — PE/ELF/Mach-O parsing, entropy, strings, diffing, signature scanning, HTML reports. Zero dependencies."
+version = "0.3.0"
+description = "Triage any binary in seconds — PE/ELF/Mach-O/WASM/Java/DEX/.NET/archive parsing, entropy, strings, diffing, signature scanning, carving, fuzzy hashing, HTML reports. Zero dependencies."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 authors = [{ name = "Muhammad Izzul Islam" }]
-keywords = ["reverse-engineering", "binary-analysis", "pe", "elf", "mach-o", "game-modding", "entropy", "triage"]
+keywords = ["reverse-engineering", "binary-analysis", "pe", "elf", "mach-o", "wasm", "game-modding", "entropy", "triage", "ssdeep", "yara"]
 classifiers = [
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",

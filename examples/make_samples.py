@@ -58,10 +58,10 @@ def make_pe() -> bytes:
     struct.pack_into("<H", headers, opt, 0x20B)
     struct.pack_into("<I", headers, opt + 16, 0x1000)          # entry
     struct.pack_into("<Q", headers, opt + 24, 0x140000000)     # image base
-    struct.pack_into("<H", headers, opt + 108, 3)              # subsystem console
-    struct.pack_into("<H", headers, opt + 110, 0x4160)         # ASLR|DEP|CFG|...
-    struct.pack_into("<I", headers, opt + 112, 16)             # num dirs
-    struct.pack_into("<II", headers, opt + 112 + 4 + 8, 0x1100, 60)  # import dir
+    struct.pack_into("<H", headers, opt + 68, 3)               # subsystem console
+    struct.pack_into("<H", headers, opt + 70, 0x4160)          # ASLR|DEP|CFG|...
+    struct.pack_into("<I", headers, opt + 108, 16)             # NumberOfRvaAndSizes
+    struct.pack_into("<II", headers, opt + 112 + 8, 0x1100, 60)  # import dir (index 1)
     sect = opt + 240
     headers[sect:sect + 8] = b".text\x00\x00\x00"
     struct.pack_into("<IIII", headers, sect + 8, len(blob), 0x1000, len(blob), 0x200)

@@ -51,5 +51,17 @@ Guidelines for durable signatures (survive game patches):
 - Engine markers (il2cpp, GDPC, Unreal pak) ⇒ identify the engine/format
   before choosing modding tools.
 
+## YARA-lite + carving
+
+```bash
+binscope yara rules.yar <file> --json   # text/hex/regex, jumps, #a, at/in
+binscope carve <file> --json            # embedded files, listing only
+```
+
+YARA-lite is a documented subset: modules/`import`, hex alternatives
+and `fullword` error clearly — do not silently rewrite a user's rule to
+fit; report the unsupported construct. Carved candidates are
+structurally validated but still only candidates; nothing is extracted.
+
 Report offsets in hex, note match counts, and flag ambiguous patterns
 (many hits) with a suggestion to lengthen them.

@@ -18,7 +18,10 @@ Requires `binscope` (see binary-triage skill for install).
    Key fields: `similarity_percent`, `size_delta`, `regions[]`
    (coalesced changed byte ranges), `sections[]` (per-section status and
    similarity), `strings_added/removed`, `imports_added/removed`.
-   Exit code 0 = identical, 1 = different.
+   Exit code 0 = identical, 1 = different. `fuzzy.ssdeep_similarity`
+   (0-100) is included when both files are under the summary cap.
+   `binscope diff <old> <new> --html diff.html` writes a shareable
+   HTML diff report.
 
 2. **Interpret**:
    - Similarity > 99% with a few small regions ⇒ targeted patch; the region
@@ -34,7 +37,15 @@ Requires `binscope` (see binary-triage skill for install).
    binscope strings <new> --category url
    ```
 
-4. **Check mod signatures still match** in the new build:
+4. **Fuzzy/function-level view** when the rebuild is large:
+   ```bash
+   binscope fuzzy <old> <new> --json          # ssdeep + impfuzzy similarity
+   binscope fuzzy <old> <new> --diff --json   # heuristic function diff
+   ```
+   Function boundaries are prologue-heuristic; a heavily rewritten
+   function shows as removed+added. Say so when reporting.
+
+5. **Check mod signatures still match** in the new build:
    ```bash
    binscope scan <new> -s signatures.json
    ```

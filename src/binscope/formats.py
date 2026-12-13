@@ -33,7 +33,8 @@ def detect(data: bytes) -> str:
         return "elf"
     if data[:4] in (b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe",
                     b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe",
-                    b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"):
+                    b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca",
+                    b"\xca\xfe\xba\xbf", b"\xbf\xba\xfe\xca"):  # fat64
         return "macho"
     return "unknown"
 
@@ -47,7 +48,8 @@ def parse(data: bytes) -> dict:
             return parse_elf(data)
         if fmt == "macho":
             return parse_macho(data)
-    except (struct.error, IndexError, OverflowError) as exc:  # truncated file
+    except (struct.error, IndexError, OverflowError, ValueError,
+            RecursionError) as exc:  # truncated / malformed file
         return {"format": fmt, "error": f"truncated or malformed: {exc}",
                 "sections": [], "imports": [], "exports": []}
     return {"format": "unknown", "sections": [], "imports": [], "exports": []}
@@ -65,23 +67,45 @@ def parse_pe(data: bytes) -> dict:
     machine, nsect, timestamp, _sym, _nsym, opt_size, characteristics = \
         struct.unpack_from("<HHIIIHH", data, coff)
     opt = coff + 20
-    magic = struct.unpack_from("<H", data, opt)[0]
+    magic = struct.unpack_from("<H", data, opt)[0] if opt_size >= 2 else 0
+    if magic not in (0x10B, 0x20B):
+        return {"format": "pe",
+                "error": f"unknown optional-header magic 0x{magic:x}",
+                "sections": [], "imports": [], "exports": []}
     is64 = magic == 0x20B
-    entry = struct.unpack_from("<I", data, opt + 16)[0]
-    image_base = struct.unpack_from("<Q" if is64 else "<I", data, opt + (24 if is64 else 28))[0]
-    subsystem = struct.unpack_from("<H", data, opt + (108 if is64 else 92))[0]
-    dll_chars = struct.unpack_from("<H", data, opt + (110 if is64 else 94))[0]
-    n_dirs_off = opt + (108 if is64 else 92) + 4
-    n_dirs = struct.unpack_from("<I", data, n_dirs_off)[0] if opt_size else 0
+
+    def opt_field(off: int, fmt: str) -> int:
+        # Only read fields the declared optional header actually covers
+        # (and that lie inside the file); short headers yield 0.
+        width = struct.calcsize(fmt)
+        if off + width <= opt_size and opt + off + width <= len(data):
+            return struct.unpack_from(fmt, data, opt + off)[0]
+        return 0
+
+    entry = opt_field(16, "<I")
+    image_base = opt_field(24 if is64 else 28, "<Q" if is64 else "<I")
+    # Standard layout (both PE32 and PE32+): Subsystem at 68,
+    # DllCharacteristics at 70, NumberOfRvaAndSizes at 108 (PE32+) /
+    # 92 (PE32), data directories immediately after it.
+    subsystem = opt_field(68, "<H")
+    dll_chars = opt_field(70, "<H")
+    n_dirs_off = opt + (108 if is64 else 92)
+    n_dirs = opt_field(108 if is64 else 92, "<I")
     dirs = []
     for i in range(min(n_dirs, 16)):
-        rva, size = struct.unpack_from("<II", data, n_dirs_off + 4 + i * 8)
-        dirs.append((rva, size))
+        rel = (112 if is64 else 96) + i * 8
+        if rel + 8 > opt_size or opt + rel + 8 > len(data):
+            break
+        dirs.append(struct.unpack_from("<II", data, opt + rel))
 
     sections = []
     sect_off = opt + opt_size
-    for i in range(nsect):
+    # The PE spec caps NumberOfSections at 96; a larger claim is hostile
+    # or corrupt and would otherwise flood downstream consumers.
+    for i in range(min(nsect, 96)):
         off = sect_off + i * 40
+        if off + 40 > len(data):
+            break
         name = data[off:off + 8].split(b"\x00")[0].decode("utf-8", "replace")
         vsize, vaddr, raw_size, raw_ptr = struct.unpack_from("<IIII", data, off + 8)
         flags = struct.unpack_from("<I", data, off + 36)[0]
@@ -91,19 +115,22 @@ def parse_pe(data: bytes) -> dict:
 
     def rva_to_off(rva: int) -> int | None:
         for s in sections:
-            span = max(s["vsize"], s["size"])
-            if s["vaddr"] <= rva < s["vaddr"] + span:
+            # Only bytes actually present in the file (raw size) can be
+            # read; the virtual-size tail beyond it is zero-fill/BSS.
+            if s["vaddr"] <= rva < s["vaddr"] + s["size"]:
                 return s["offset"] + (rva - s["vaddr"])
-        return rva if rva < len(data) else None
+        return rva if 0 <= rva < len(data) else None
 
     imports: list[dict] = []
+    total_funcs = 0
     if len(dirs) > 1 and dirs[1][0]:
         desc = rva_to_off(dirs[1][0])
         while desc is not None and desc + 20 <= len(data):
             oft, _ts, _fwd, name_rva, ft = struct.unpack_from("<IIIII", data, desc)
             if oft == name_rva == ft == 0:
                 break
-            dll = _cstr(data, rva_to_off(name_rva) or 0)
+            name_off = rva_to_off(name_rva)
+            dll = _cstr(data, name_off) if name_off is not None else ""
             funcs = []
             thunk = rva_to_off(oft or ft)
             step = 8 if is64 else 4
@@ -117,13 +144,14 @@ def parse_pe(data: bytes) -> dict:
                     funcs.append(f"ord{val & 0xFFFF}")
                 else:
                     noff = rva_to_off(val & 0x7FFFFFFF)
-                    funcs.append(_cstr(data, (noff or 0) + 2))
+                    funcs.append(_cstr(data, noff + 2) if noff is not None else "")
                 thunk += step
-                if len(funcs) > 4096:
+                if len(funcs) >= 4096 or total_funcs + len(funcs) >= 65536:
                     break
+            total_funcs += len(funcs)
             imports.append({"library": dll, "functions": funcs})
             desc += 20
-            if len(imports) > 512:
+            if len(imports) >= 512 or total_funcs >= 65536:
                 break
 
     exports: list[str] = []
@@ -137,7 +165,10 @@ def parse_pe(data: bytes) -> dict:
                 if noff is None or noff + i * 4 + 4 > len(data):
                     break
                 rva = struct.unpack_from("<I", data, noff + i * 4)[0]
-                exports.append(_cstr(data, rva_to_off(rva) or 0))
+                name_off = rva_to_off(rva)
+                name = _cstr(data, name_off) if name_off is not None else ""
+                if name:
+                    exports.append(name)
 
     dir_names = ["export", "import", "resource", "exception", "certificate",
                  "relocation", "debug", "architecture", "global_ptr", "tls",
@@ -171,6 +202,10 @@ def _pe_section_flags(flags: int) -> str:
 def parse_elf(data: bytes) -> dict:
     if len(data) < 16:
         raise struct.error("file too small for ELF header")
+    if data[4] not in (1, 2) or data[5] not in (1, 2):
+        return {"format": "elf",
+                "error": f"invalid ELF class/encoding ({data[4]}/{data[5]})",
+                "sections": [], "imports": [], "exports": []}
     is64 = data[4] == 2
     endian = "little" if data[5] == 1 else "big"
     e = "<" if endian == "little" else ">"
@@ -184,26 +219,47 @@ def parse_elf(data: bytes) -> dict:
         ehsize, phentsize, phnum, shentsize, shnum, shstrndx = \
             struct.unpack_from(e + "HHHHHH", data, 40)
 
-    raw_sections = []
-    for i in range(shnum):
-        off = shoff + i * shentsize
-        if off + shentsize > len(data):
-            break
+    # Extended numbering: real counts live in section header 0 when the
+    # header fields overflow (e_shnum==0, e_shstrndx==SHN_XINDEX,
+    # e_phnum==PN_XNUM).
+    shdr_size = 64 if is64 else 40
+    if shoff and shentsize >= shdr_size and shoff + shdr_size <= len(data):
         if is64:
-            name_i, stype, flags, addr, offset, size = struct.unpack_from(e + "IIQQQQ", data, off)
-            link = struct.unpack_from(e + "I", data, off + 40)[0]
-            entsize = struct.unpack_from(e + "Q", data, off + 56)[0]
+            _n, _t, _f, _a, _o, sh0_size, sh0_link, sh0_info = \
+                struct.unpack_from(e + "IIQQQQII", data, shoff)
         else:
-            name_i, stype, flags, addr, offset, size = struct.unpack_from(e + "IIIIII", data, off)
-            link = struct.unpack_from(e + "I", data, off + 24)[0]
-            entsize = struct.unpack_from(e + "I", data, off + 36)[0]
-        raw_sections.append({"name_i": name_i, "type": stype, "flags_raw": flags,
-                             "vaddr": addr, "offset": offset, "size": size,
-                             "link": link, "entsize": entsize})
+            _n, _t, _f, _a, _o, sh0_size, sh0_link, sh0_info = \
+                struct.unpack_from(e + "IIIIIIII", data, shoff)
+        if shnum == 0:
+            shnum = sh0_size
+        if shstrndx == 0xFFFF:
+            shstrndx = sh0_link
+        if phnum == 0xFFFF:
+            phnum = sh0_info
+
+    raw_sections = []
+    if shoff and shentsize >= shdr_size:
+        for i in range(min(shnum, 65536)):
+            off = shoff + i * shentsize
+            if off + shdr_size > len(data):
+                break
+            if is64:
+                name_i, stype, flags, addr, offset, size = struct.unpack_from(e + "IIQQQQ", data, off)
+                link = struct.unpack_from(e + "I", data, off + 40)[0]
+                entsize = struct.unpack_from(e + "Q", data, off + 56)[0]
+            else:
+                name_i, stype, flags, addr, offset, size = struct.unpack_from(e + "IIIIII", data, off)
+                link = struct.unpack_from(e + "I", data, off + 24)[0]
+                entsize = struct.unpack_from(e + "I", data, off + 36)[0]
+            raw_sections.append({"name_i": name_i, "type": stype, "flags_raw": flags,
+                                 "vaddr": addr, "offset": offset, "size": size,
+                                 "link": link, "entsize": entsize})
     shstr = raw_sections[shstrndx] if 0 <= shstrndx < len(raw_sections) else None
     sections = []
     for s in raw_sections:
-        name = _cstr(data, shstr["offset"] + s["name_i"]) if shstr else ""
+        name = _cstr(data, shstr["offset"] + s["name_i"],
+                     min(512, shstr["size"] - s["name_i"])) \
+            if shstr and s["name_i"] < shstr["size"] else ""
         fl = ("r" if True else "") + ("w" if s["flags_raw"] & 1 else "") + \
              ("x" if s["flags_raw"] & 4 else "")
         sections.append({"name": name, "offset": s["offset"], "size": s["size"],
@@ -214,9 +270,10 @@ def parse_elf(data: bytes) -> dict:
     interpreter = None
     gnu_stack_exec = None
     relro = False
-    for i in range(phnum):
+    phdr_size = 56 if is64 else 32
+    for i in range(min(phnum, 4096) if phoff and phentsize >= phdr_size else 0):
         off = phoff + i * phentsize
-        if off + phentsize > len(data):
+        if off + phdr_size > len(data):
             break
         if is64:
             ptype, pflags, poff, _va, _pa, filesz = struct.unpack_from(e + "IIQQQQ", data, off)
@@ -224,18 +281,25 @@ def parse_elf(data: bytes) -> dict:
             ptype, poff, _va, _pa, filesz, _msz, pflags = struct.unpack_from(e + "IIIIIII", data, off)
         segments.append({"type": ptype, "offset": poff, "size": filesz, "flags": pflags})
         if ptype == 3:  # PT_INTERP
-            interpreter = _cstr(data, poff)
+            interpreter = _cstr(data, poff, min(512, filesz) if filesz else 512)
         if ptype == 0x6474E551:  # PT_GNU_STACK
             gnu_stack_exec = bool(pflags & 1)
         if ptype == 0x6474E552:  # PT_GNU_RELRO
             relro = True
 
     imports, exports, libraries = [], [], []
+    sym_budget = 262144   # total dynsym entries scanned, all sections
+    dyn_budget = 65536    # total dynamic entries scanned, all sections
     for s in sections:
-        if s["name"] == ".dynsym" and s["entsize"]:
+        sym_size = 24 if is64 else 16
+        if s["name"] == ".dynsym" and s["entsize"] >= sym_size and sym_budget > 0:
             strtab = sections[s["link"]] if s["link"] < len(sections) else None
-            count = s["size"] // s["entsize"]
-            for i in range(min(count, 16384)):
+            # Never trust sh_size past the end of the file.
+            avail = max(0, min(s["size"], len(data) - s["offset"])) \
+                if s["offset"] < len(data) else 0
+            count = min(avail // s["entsize"], sym_budget)
+            sym_budget -= count
+            for i in range(count):
                 off = s["offset"] + i * s["entsize"]
                 if is64:
                     name_i, info, _other, shndx = struct.unpack_from(e + "IBBH", data, off)
@@ -245,22 +309,35 @@ def parse_elf(data: bytes) -> dict:
                     shndx = struct.unpack_from(e + "H", data, off + 14)[0]
                 if not name_i or not strtab:
                     continue
-                name = _cstr(data, strtab["offset"] + name_i)
+                if name_i >= strtab["size"]:
+                    continue
+                name = _cstr(data, strtab["offset"] + name_i,
+                             min(512, strtab["size"] - name_i))
                 if not name:
                     continue
                 if shndx == 0:
                     imports.append(name)
-                elif info & 0xF == 2:  # STT_FUNC
+                elif (info >> 4) in (1, 2, 10) and (info & 0xF) not in (3, 4):
+                    # Defined global/weak symbol: FUNC, OBJECT, NOTYPE
+                    # (incl. version symbols), IFUNC, TLS, COMMON...
                     exports.append(name)
-        if s["name"] == ".dynamic" and s["entsize"]:
+        dyn_size = 16 if is64 else 8
+        if s["name"] == ".dynamic" and s["entsize"] >= dyn_size and dyn_budget > 0:
             strtab = sections[s["link"]] if s["link"] < len(sections) else None
-            for i in range(s["size"] // s["entsize"]):
+            avail = max(0, min(s["size"], len(data) - s["offset"])) \
+                if s["offset"] < len(data) else 0
+            count = min(avail // s["entsize"], dyn_budget)
+            dyn_budget -= count
+            for i in range(count):
                 off = s["offset"] + i * s["entsize"]
                 tag, val = struct.unpack_from(e + ("qQ" if is64 else "iI"), data, off)
                 if tag == 0:
                     break
-                if tag == 1 and strtab:  # DT_NEEDED
-                    libraries.append(_cstr(data, strtab["offset"] + val))
+                if tag == 1 and strtab and val < strtab["size"]:  # DT_NEEDED
+                    lib = _cstr(data, strtab["offset"] + val,
+                                min(512, strtab["size"] - val))
+                    if lib:
+                        libraries.append(lib)
 
     canary = any("__stack_chk_fail" in n for n in imports)
     return {
@@ -279,15 +356,34 @@ def parse_elf(data: bytes) -> dict:
 
 
 # ---------------------------------------------------------------- Mach-O
-def parse_macho(data: bytes) -> dict:
+_FAT_MAGICS = {b"\xca\xfe\xba\xbe": (">", False), b"\xbe\xba\xfe\xca": ("<", False),
+               b"\xca\xfe\xba\xbf": (">", True), b"\xbf\xba\xfe\xca": ("<", True)}
+
+
+def parse_macho(data: bytes, _depth: int = 0) -> dict:
     magic = data[:4]
-    if magic in (b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"):  # fat
-        n = struct.unpack_from(">I", data, 4)[0]
+    if magic in _FAT_MAGICS:  # fat / fat64
+        e_fat, fat64 = _FAT_MAGICS[magic]
+        if _depth >= 2:
+            # A fat slice pointing at another fat header (or at itself)
+            # must not recurse without bound.
+            return {"format": "macho", "fat": True,
+                    "error": "nested fat Mach-O header",
+                    "sections": [], "imports": [], "exports": []}
+        n = struct.unpack_from(e_fat + "I", data, 4)[0]
+        entry_size = 32 if fat64 else 20
         archs = []
-        for i in range(min(n, 16)):
-            off = 8 + i * 20
-            cpu, _sub, offset, size, _align = struct.unpack_from(">IIIII", data, off)
-            sub = parse_macho(data[offset:offset + size]) if offset < len(data) else {}
+        for i in range(min(n, 32)):
+            off = 8 + i * entry_size
+            if off + entry_size > len(data):
+                break
+            if fat64:
+                cpu, _sub, offset, size = struct.unpack_from(e_fat + "IIQQ", data, off)
+            else:
+                cpu, _sub, offset, size, _align = \
+                    struct.unpack_from(e_fat + "IIIII", data, off)
+            size = min(size, len(data) - offset) if offset < len(data) else 0
+            sub = parse_macho(data[offset:offset + size], _depth + 1) if size else {}
             archs.append({"arch": CPU_MACHO.get(cpu, hex(cpu)), "offset": offset,
                           "size": size, "sections": sub.get("sections", []),
                           "imports": sub.get("imports", [])})
@@ -300,16 +396,19 @@ def parse_macho(data: bytes) -> dict:
     e = "<" if endian == "little" else ">"
     cpu, _sub, filetype, ncmds, sizeofcmds, flags = struct.unpack_from(e + "IIIIII", data, 4)
     off = 32 if is64 else 28
+    cmds_end = min(len(data), off + sizeofcmds) if sizeofcmds else len(data)
     sections, imports, segments = [], [], []
     entry = None
     for _ in range(min(ncmds, 512)):
-        if off + 8 > len(data):
+        if off + 8 > cmds_end:
             break
         cmd, cmdsize = struct.unpack_from(e + "II", data, off)
         if cmdsize < 8:
             break
+        avail = min(cmdsize, cmds_end - off)
         base = cmd & ~0x80000000
-        if base in (0x1, 0x19):  # LC_SEGMENT / LC_SEGMENT_64
+        if base in (0x1, 0x19) and avail >= (72 if base == 0x19 else 56):
+            # LC_SEGMENT / LC_SEGMENT_64
             segname = data[off + 8:off + 24].split(b"\x00")[0].decode("utf-8", "replace")
             if base == 0x19:
                 _va, _vs, fileoff, filesize = struct.unpack_from(e + "QQQQ", data, off + 24)
@@ -322,7 +421,7 @@ def parse_macho(data: bytes) -> dict:
             segments.append({"name": segname, "offset": fileoff, "size": filesize})
             for i in range(min(nsects, 256)):
                 so = soff + i * ssize
-                if so + ssize > len(data):
+                if so + ssize > off + avail or len(sections) >= 8192:
                     break
                 sname = data[so:so + 16].split(b"\x00")[0].decode("utf-8", "replace")
                 if base == 0x19:
@@ -332,13 +431,15 @@ def parse_macho(data: bytes) -> dict:
                     addr, size, offset = struct.unpack_from(e + "III", data, so + 32)
                 sections.append({"name": f"{segname},{sname}", "offset": offset,
                                  "size": size, "vaddr": addr, "flags": ""})
-        elif base in (0xC, 0xD, 0x18, 0x1F, 0x20, 0x21, 0x80000018 & 0x7FFFFFFF) or \
-                cmd in (0x80000018, 0x8000001F, 0x80000020, 0x80000021):
+        elif base in (0xC, 0xD, 0x18, 0x1F, 0x20, 0x23) and avail >= 12:
+            # LC_LOAD_DYLIB / ID / LOAD_WEAK / REEXPORT / LAZY_LOAD /
+            # LOAD_UPWARD (0x21 is LC_ENCRYPTION_INFO, not a dylib).
             name_off = struct.unpack_from(e + "I", data, off + 8)[0]
-            lib = _cstr(data, off + name_off)
-            if lib:
+            lib = _cstr(data, off + name_off, avail - name_off) \
+                if name_off < avail else ""
+            if lib and len(imports) < 512:
                 imports.append({"library": lib, "functions": []})
-        elif base == 0x28:  # LC_MAIN
+        elif base == 0x28 and avail >= 16:  # LC_MAIN
             entry = struct.unpack_from(e + "Q", data, off + 8)[0]
         off += cmdsize
     return {"format": "macho", "fat": False, "arch": CPU_MACHO.get(cpu, hex(cpu)),
