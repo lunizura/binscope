@@ -471,3 +471,18 @@ def test_mutated_samples_never_raise(pe_bytes, elf_bytes, macho_bytes):
             assert info["format"] in ("pe", "elf", "macho", "unknown")
             collect_extra(blob, info)
             build_report(blob, "fuzz.bin")
+
+
+def test_macho_fat_nested_depth_capped_and_oob_slice():
+    # Fat header whose only slice is the whole file again (offset 0):
+    # recursion must stop at the depth cap, not crash, however the
+    # attacker sizes the slice. Out-of-bounds offset/size degrade too.
+    fat = struct.pack(">II", 0xCAFEBABE, 1) + \
+        struct.pack(">IIIII", 0x01000007, 3, 0, 0xFFFFFFFF, 0)
+    info = parse(fat)
+    assert info["format"] == "macho" and info["fat"] is True
+    oob = struct.pack(">II", 0xCAFEBABE, 1) + \
+        struct.pack(">IIIII", 0x01000007, 3, 10_000, 50, 0)
+    assert parse(oob)["fat"] is True
+    # Direct deep nesting via the private depth parameter is capped.
+    assert parse_macho(fat, _depth=2)["error"] == "nested fat Mach-O header"
