@@ -33,6 +33,10 @@ jobs:
           - os: windows-latest
             python: "3.10"
           - os: windows-latest
+            python: "3.11"
+          - os: windows-latest
+            python: "3.12"
+          - os: windows-latest
             python: "3.13"
           - os: macos-latest
             python: "3.12"
