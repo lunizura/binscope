@@ -17,6 +17,13 @@ fallback. Spec-first flagship pass:
   binaries (JSON+HTML artifacts, optional per-file `max-hints` gate).
 - Static demo page `docs/demo.html` with generated sample report.
 - PyPI name check documented in `docs/pypi-name.md` (2026-12-28).
+- Proof corpus: 23 cross-compiled PE/Mach-O/WASM/ELF files vs
+  file/objdump/readelf/llvm tools, 244/244 decided checks agree,
+  0% packed-hint false positives (`docs/proof-corpus.md`).
+- Bounded fuzzing: 273k cases, 12 bug classes fixed incl. two
+  ReDoS/backtracking hangs (`docs/fuzzing.md`).
+- GitHub Pages demo + canonical schema URL
+  https://lunizura.github.io/bintriage/schema/bintriage-report-v1.schema.json
 
 ## 0.3.0 — 2026-12-12
 

@@ -22,6 +22,7 @@ else we know about this file", so both render the same capped data:
 from __future__ import annotations
 
 import hashlib
+import mmap
 
 from .analysis_v3 import (TLSH_SUPPORTED, carve_embedded, export_hash,
                           find_encoded_strings, find_functions_in_info,
@@ -45,6 +46,34 @@ ENCODED_SCAN_LIMIT = 16 * 1024 * 1024         # bytes scanned for b64/hex
 _MAX_LIST = 100       # generic JSON/report list cap
 _MAX_STR = 512        # generic string cap
 _MAX_DEPTH = 8
+
+
+def _as_bytes(data):
+    """Bytes-like input as ``bytes``/``mmap``; anything else -> ``b""``."""
+    if isinstance(data, (bytes, mmap.mmap)):
+        return data
+    try:
+        return memoryview(data).cast("B").tobytes()
+    except (TypeError, ValueError):
+        return b""
+
+
+def _safe_int(value) -> int:
+    """``int(value)`` for section fields, 0 when not a finite number.
+
+    Malformed ``info`` dicts (hand-edited JSON) can carry strings,
+    dicts, inf/nan in offset/size; those sections are skipped/zero
+    rather than crashing the summary, which promises never to raise.
+    """
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
+def _sections(info) -> list:
+    sections = info.get("sections") if isinstance(info, dict) else None
+    return sections if isinstance(sections, (list, tuple)) else []
 
 
 def cap_value(value, max_list: int = _MAX_LIST, max_str: int = _MAX_STR,
@@ -90,6 +119,7 @@ def collect_extra(data, info: dict | None = None) -> dict:
     Every underlying parser degrades gracefully, so this never raises on
     malformed input.  Accepts bytes-like input including ``mmap``.
     """
+    data = _as_bytes(data)
     fmt = (info.get("format") if isinstance(info, dict) else None) \
         or detect(data)
     if fmt == "pe":
@@ -120,6 +150,7 @@ def collect_extra(data, info: dict | None = None) -> dict:
 
 def collect_deep(data, info: dict | None = None) -> dict:
     """v0.3 deep dive (``deep_extra``), capped; {} when not PE/ELF."""
+    data = _as_bytes(data)
     fmt = (info.get("format") if isinstance(info, dict) else None) \
         or detect(data)
     if fmt == "pe":
@@ -140,6 +171,7 @@ def parse_extra_format(data, info: dict | None = None) -> dict | None:
     actually is a .NET assembly (the "badge"); a plain PE returns
     ``None`` so callers don't render an empty .NET section.
     """
+    data = _as_bytes(data)
     fmt = (info.get("format") if isinstance(info, dict) else None) \
         or detect(data)
     if fmt == "pe":
@@ -170,7 +202,8 @@ def section_md5_hash(data, info: dict) -> str | None:
     per-section ssdeep pass, which would re-hash every section byte in
     Python on top of the whole-file ssdeep.
     """
-    sections = info.get("sections") if isinstance(info, dict) else None
+    data = _as_bytes(data)
+    sections = _sections(info)
     if not sections:
         return None
     lines = []
@@ -178,11 +211,8 @@ def section_md5_hash(data, info: dict) -> str | None:
     for sect in sections[:128]:
         if not isinstance(sect, dict):
             continue
-        try:
-            start = max(0, int(sect.get("offset", 0)))
-            size = max(0, int(sect.get("size", 0)))
-        except (TypeError, ValueError):
-            continue
+        start = max(0, _safe_int(sect.get("offset", 0)))
+        size = max(0, _safe_int(sect.get("size", 0)))
         size = min(size, budget)
         budget -= size
         chunk = data[start:start + size]
@@ -190,7 +220,10 @@ def section_md5_hash(data, info: dict) -> str | None:
                      f"{hashlib.md5(chunk).hexdigest()}")
     if not lines:
         return None
-    return hashlib.md5("\n".join(lines).encode()).hexdigest()
+    # surrogatepass: a section name from hand-edited JSON may carry
+    # lone surrogates; hash them deterministically instead of raising.
+    return hashlib.md5(
+        "\n".join(lines).encode("utf-8", "surrogatepass")).hexdigest()
 
 
 def collect_analysis_summary(data, info: dict | None = None, *,
@@ -206,6 +239,8 @@ def collect_analysis_summary(data, info: dict | None = None, *,
     command does the full job.  Never raises.
     """
     info = info if isinstance(info, dict) else {}
+    data = _as_bytes(data)
+    max_rows = max(0, _safe_int(max_rows))
     size = len(data)
     notes: list[str] = []
 
@@ -227,8 +262,8 @@ def collect_analysis_summary(data, info: dict | None = None, *,
 
     arch = str(info.get("arch") or "").lower()
     exec_bytes = sum(
-        max(0, int(s.get("size", 0) or 0))
-        for s in info.get("sections", [])
+        max(0, _safe_int(s.get("size", 0)))
+        for s in _sections(info)
         if isinstance(s, dict) and "x" in str(s.get("flags", "")))
     functions: list[dict] = []
     function_count = 0

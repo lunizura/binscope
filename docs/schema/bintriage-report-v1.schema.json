@@ -400,7 +400,7 @@
       "type": "object"
     }
   },
-  "$id": "urn:bintriage:report-schema:1",
+  "$id": "https://lunizura.github.io/bintriage/schema/bintriage-report-v1.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": true,
   "description": "Payload emitted by `bintriage info --json` when schema_version is in the 1.x series (introduced at \"1.0\"). The required core is stable within 1.x; format-specific fields are conditional, and the extra/deep/format_extra/dotnet objects are open-ended. Consumers must ignore unknown fields. See docs/report-spec.md.",

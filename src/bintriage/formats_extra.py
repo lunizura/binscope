@@ -721,8 +721,12 @@ def detect_dotnet(pe_data_or_parsed) -> dict:
         dirs = pe_data_or_parsed.get("directories") or []
         if isinstance(dirs, dict):
             present = bool(dirs.get("clr") or dirs.get("com_descriptor"))
-        else:
+        elif isinstance(dirs, (list, tuple)):
             present = "clr" in dirs
+        elif isinstance(dirs, str):
+            present = dirs == "clr"
+        else:  # malformed hand-edited dict: no usable directory list
+            present = False
         return {"format": "pe", "is_dotnet": present, "limited": True,
                 "note": "parsed dict only; pass raw PE bytes for "
                         "CLR/metadata detail"}

@@ -11,6 +11,7 @@ Types: u8/u16/u32/u64, i8..i64, f32/f64, char[N], bytes[N], any scalar with [N].
 from __future__ import annotations
 
 import json
+import mmap
 import struct
 
 _SCALARS = {"u8": "B", "u16": "H", "u32": "I", "u64": "Q",
@@ -66,8 +67,16 @@ def parse_struct(data: bytes, definition: dict, offset: int = 0) -> dict:
     if endian_name not in ("little", "big"):
         raise ValueError(f"endian must be 'little' or 'big', got {endian_name!r}")
     endian = "<" if endian_name == "little" else ">"
+    if isinstance(data, (bytearray, memoryview)):
+        data = bytes(data)
+    if not isinstance(data, bytes):
+        # mmap slices are bytes; accept it without copying the file.
+        if not isinstance(data, mmap.mmap):
+            raise ValueError(
+                f"data must be bytes-like, got {type(data).__name__}")
     size = struct_size(definition)
-    if not isinstance(offset, int) or offset < 0 or offset + size > len(data):
+    if not isinstance(offset, int) or isinstance(offset, bool) \
+            or offset < 0 or offset + size > len(data):
         raise ValueError(f"struct of {size} bytes at offset {offset} exceeds "
                          f"file size {len(data)}")
     fields = []

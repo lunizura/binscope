@@ -11,6 +11,7 @@ are unchanged: leftmost, non-overlapping, per signature, hits capped at
 from __future__ import annotations
 
 import json
+import mmap
 import re
 from functools import lru_cache
 
@@ -177,10 +178,29 @@ def scan(data, signatures: list[dict], context: int = 16, *,
     explicitly if you really need more.
     """
     # Clamp context: a huge value would hex-dump the whole file per hit.
-    context = max(0, min(int(context), 1024))
-    cap = MAX_SCAN_HITS if max_hits is None else max_hits
+    # Non-finite / non-numeric limits are a caller error, reported as
+    # ValueError like every other scan validation failure.
+    try:
+        context = max(0, min(int(context), 1024))
+        cap = MAX_SCAN_HITS if max_hits is None else int(max_hits)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(
+            f"context/max_hits must be integers, got "
+            f"{context!r}/{max_hits!r}") from exc
     if isinstance(data, memoryview):
         data = data.tobytes()
+    if not isinstance(data, (bytes, bytearray)):
+        # mmap slices/find behave like bytes; anything else cannot scan.
+        if not isinstance(data, mmap.mmap):
+            raise ValueError(
+                f"data must be bytes-like, got {type(data).__name__}")
+    if isinstance(signatures, (str, bytes, dict)):
+        raise ValueError("signatures must be a list of signature dicts")
+    try:
+        signatures = list(signatures)
+    except TypeError as exc:
+        raise ValueError(
+            "signatures must be a list of signature dicts") from exc
     # Group signatures sharing a pattern so the data is scanned once per
     # distinct pattern, not once per signature.  Group order is first
     # occurrence, matching signature order for distinct patterns (which
@@ -193,6 +213,8 @@ def scan(data, signatures: list[dict], context: int = 16, *,
             raise ValueError(
                 f"pattern must be a string, got {type(sig['pattern']).__name__}")
         by_pattern.setdefault(sig["pattern"], []).append(sig)
+    if cap <= 0:
+        return []
     hits = []
     for pattern, sigs in by_pattern.items():
         plan = _compiled(pattern)

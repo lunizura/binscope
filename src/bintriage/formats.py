@@ -5,6 +5,7 @@ Unknown or truncated files degrade gracefully instead of raising.
 """
 from __future__ import annotations
 
+import mmap
 import struct
 
 MACHINE_PE = {0x014c: "x86", 0x8664: "x86-64", 0x01c0: "ARM", 0xaa64: "ARM64",
@@ -26,7 +27,25 @@ def _cstr(data: bytes, off: int, limit: int = 512) -> str:
     return data[off:end].decode("utf-8", "replace")
 
 
+def _as_bytes(data):
+    """Bytes-like input as ``bytes``/``mmap``; anything else -> ``None``."""
+    if isinstance(data, (bytes, mmap.mmap)):
+        return data
+    try:
+        return memoryview(data).cast("B").tobytes()
+    except (TypeError, ValueError):
+        return None
+
+
+def _error(fmt: str, exc: Exception) -> dict:
+    return {"format": fmt, "error": f"truncated or malformed: {exc}",
+            "sections": [], "imports": [], "exports": []}
+
+
 def detect(data: bytes) -> str:
+    data = _as_bytes(data)
+    if data is None:
+        return "unknown"
     if data[:2] == b"MZ":
         return "pe"
     if data[:4] == b"\x7fELF":
@@ -40,23 +59,35 @@ def detect(data: bytes) -> str:
 
 
 def parse(data: bytes) -> dict:
+    data = _as_bytes(data)
+    if data is None:
+        return {"format": "unknown", "sections": [], "imports": [],
+                "exports": []}
     fmt = detect(data)
-    try:
-        if fmt == "pe":
-            return parse_pe(data)
-        if fmt == "elf":
-            return parse_elf(data)
-        if fmt == "macho":
-            return parse_macho(data)
-    except (struct.error, IndexError, OverflowError, ValueError,
-            RecursionError) as exc:  # truncated / malformed file
-        return {"format": fmt, "error": f"truncated or malformed: {exc}",
-                "sections": [], "imports": [], "exports": []}
+    if fmt == "pe":
+        return parse_pe(data)
+    if fmt == "elf":
+        return parse_elf(data)
+    if fmt == "macho":
+        return parse_macho(data)
     return {"format": "unknown", "sections": [], "imports": [], "exports": []}
 
 
 # ---------------------------------------------------------------- PE
 def parse_pe(data: bytes) -> dict:
+    """Parse a PE file; truncated or
+    malformed input returns an ``error`` dict instead of raising."""
+    data = _as_bytes(data)
+    if data is None:
+        return _error("pe", ValueError("expected bytes-like input"))
+    try:
+        return _parse_pe(data)
+    except (struct.error, IndexError, OverflowError, ValueError,
+            RecursionError) as exc:
+        return _error("pe", exc)
+
+
+def _parse_pe(data: bytes) -> dict:
     if len(data) < 0x40:
         raise struct.error("file too small for DOS header")
     pe_off = struct.unpack_from("<I", data, 0x3C)[0]
@@ -200,6 +231,19 @@ def _pe_section_flags(flags: int) -> str:
 
 # ---------------------------------------------------------------- ELF
 def parse_elf(data: bytes) -> dict:
+    """Parse an ELF file; truncated or
+    malformed input returns an ``error`` dict instead of raising."""
+    data = _as_bytes(data)
+    if data is None:
+        return _error("elf", ValueError("expected bytes-like input"))
+    try:
+        return _parse_elf(data)
+    except (struct.error, IndexError, OverflowError, ValueError,
+            RecursionError) as exc:
+        return _error("elf", exc)
+
+
+def _parse_elf(data: bytes) -> dict:
     if len(data) < 16:
         raise struct.error("file too small for ELF header")
     if data[4] not in (1, 2) or data[5] not in (1, 2):
@@ -405,6 +449,20 @@ _FAT_MAGICS = {b"\xca\xfe\xba\xbe": (">", False), b"\xbe\xba\xfe\xca": ("<", Fal
 
 
 def parse_macho(data: bytes, _depth: int = 0) -> dict:
+    """Parse a Mach-O file; truncated or malformed input (including a
+    fat slice too small for its header) returns an ``error`` dict
+    instead of raising."""
+    data = _as_bytes(data)
+    if data is None:
+        return _error("macho", ValueError("expected bytes-like input"))
+    try:
+        return _parse_macho(data, _depth)
+    except (struct.error, IndexError, OverflowError, ValueError,
+            RecursionError) as exc:
+        return _error("macho", exc)
+
+
+def _parse_macho(data: bytes, _depth: int = 0) -> dict:
     magic = data[:4]
     if magic in _FAT_MAGICS:  # fat / fat64
         e_fat, fat64 = _FAT_MAGICS[magic]

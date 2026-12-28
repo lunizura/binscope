@@ -47,6 +47,7 @@ Field notes / normalisation:
 """
 from __future__ import annotations
 
+import math
 from collections import Counter
 
 __all__ = ["compare_reports"]
@@ -54,7 +55,14 @@ __all__ = ["compare_reports"]
 
 # ---------------------------------------------------------------- helpers
 def _is_number(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    # Non-finite floats (inf/nan, which Python's json accepts) are not
+    # usable measurements: deltas from them are not JSON-serialisable
+    # and int(inf) raises.  Treat them as missing, like non-numbers.
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return True
+    return isinstance(value, float) and math.isfinite(value)
 
 
 def _scalar(report: dict, key: str):
@@ -110,7 +118,8 @@ def _imports(report: dict) -> tuple[set, set, set]:
     libraries: set = set()
     functions: set = set()
     qualified: set = set()
-    for lib in report.get("libraries") or []:
+    libraries_in = report.get("libraries")
+    for lib in libraries_in if isinstance(libraries_in, (list, tuple)) else []:
         if lib:
             libraries.add(str(lib))
     imports = report.get("imports")
@@ -144,7 +153,13 @@ def _str_set(report: dict, key: str) -> set:
 
 def _delta(old, new, digits: int = 4) -> dict:
     if _is_number(old) and _is_number(new):
-        return {"old": old, "new": new, "delta": round(new - old, digits)}
+        try:
+            delta = round(new - old, digits)
+        except OverflowError:  # huge int mixed with a float
+            delta = None
+        if isinstance(delta, float) and not math.isfinite(delta):
+            delta = None
+        return {"old": old, "new": new, "delta": delta}
     return {"old": old if _is_number(old) else None,
             "new": new if _is_number(new) else None, "delta": None}
 
@@ -261,12 +276,23 @@ def compare_reports(old: dict, new: dict) -> dict:
     size = _delta(old.get("size"), new.get("size"), digits=0)
     if size["delta"] is not None:
         size["delta"] = int(size["delta"])
-    size["delta_percent"] = (
-        round(100.0 * size["delta"] / size["old"], 2)
-        if size["delta"] is not None and size["old"] else None)
+    try:
+        size["delta_percent"] = (
+            round(100.0 * size["delta"] / size["old"], 2)
+            if size["delta"] is not None and size["old"] else None)
+    except OverflowError:  # delta too large to express as a float
+        size["delta_percent"] = None
+    if isinstance(size["delta_percent"], float) and \
+            not math.isfinite(size["delta_percent"]):
+        size["delta_percent"] = None
     hashes_old = old.get("hashes") if isinstance(old.get("hashes"), dict) else {}
     hashes_new = new.get("hashes") if isinstance(new.get("hashes"), dict) else {}
-    sha_old, sha_new = hashes_old.get("sha256"), hashes_new.get("sha256")
+    # Only string hashes pass through: a hand-edited report carrying
+    # e.g. NaN here would otherwise leak a non-JSON value verbatim.
+    sha_old = hashes_old.get("sha256")
+    sha_new = hashes_new.get("sha256")
+    sha_old = sha_old if isinstance(sha_old, str) else None
+    sha_new = sha_new if isinstance(sha_new, str) else None
     hashes = {"sha256_old": sha_old, "sha256_new": sha_new,
               "sha256_changed": (sha_old != sha_new
                                  if sha_old and sha_new else None)}

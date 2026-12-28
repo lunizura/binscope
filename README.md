@@ -91,13 +91,17 @@ bintriage's contract is the **versioned JSON report**: `bintriage info --json`
 emits `schema_version: "1.0"`, specified in
 [docs/report-spec.md](https://github.com/lunizura/bintriage/blob/main/docs/report-spec.md)
 with a machine-readable
-[JSON Schema](https://github.com/lunizura/bintriage/blob/main/docs/schema/bintriage-report-v1.schema.json).
+[JSON Schema](https://lunizura.github.io/bintriage/schema/bintriage-report-v1.schema.json)
+(canonical URL; same file as `docs/schema/bintriage-report-v1.schema.json` in-repo).
 A deterministic [golden corpus](https://github.com/lunizura/bintriage/blob/main/docs/golden-corpus.md)
 of synthetic PE/ELF/Mach-O/WASM samples pins the exact expected output in
 tests, signatures are [editable data files](https://github.com/lunizura/bintriage/blob/main/docs/signatures.md),
 CI triage is a ready-made
 [GitHub Action](https://github.com/lunizura/bintriage/blob/main/docs/ci-triage.md),
-and there is a [static demo](https://github.com/lunizura/bintriage/blob/main/docs/demo.html)
+and there is a [static demo](https://lunizura.github.io/bintriage/demo.html).
+Proof: [cross-compiled PE/Mach-O/WASM/ELF corpus vs independent tools](docs/proof-corpus.md)
+(244/244 decided checks agree, 0% packed-hint false positives) and
+[bounded fuzzing](docs/fuzzing.md) (273k cases, 12 bug classes fixed)
 with a generated sample report.
 
 ## Quickstart

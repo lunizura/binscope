@@ -31,7 +31,9 @@ Rules::
   each jump's upper bound is at most 10000 (an open ``[n-]`` jump is
   capped at 10000, unlike real YARA), at most 16 jumps per string, and
   the summed upper bounds are at most 20000.  At least one real byte
-  token is required.
+  token is required.  Jump patterns are matched with a bitmask DP,
+  not a backtracking regex, so multiple jumps cannot blow up
+  combinatorially on repetitive data.
 * Regex strings: a subset — literals, ``.``, ``*``, ``+``, ``?``,
   ``{n,m}`` (bounds <= 1000), character classes/ranges/negation,
   groups, alternation, escapes ``\d \D \w \W \s \S \xHH
@@ -137,7 +139,90 @@ class Rule:
 _REGEX_ESCAPES = set("dDwWsSnrt")
 
 
-def _translate_regex(pattern: str, sid: str) -> bytes:
+
+_DIGITS = frozenset(range(0x30, 0x3A))
+_WORD = frozenset(range(0x30, 0x3A)) | frozenset(range(0x41, 0x5B)) | \
+    frozenset(range(0x61, 0x7B)) | {0x5F}
+_SPACE = frozenset(b" \t\n\r\f\v")
+_ESCAPE_CHARSETS = {"d": _DIGITS, "w": _WORD, "s": _SPACE,
+                    "D": frozenset(range(256)) - _DIGITS,
+                    "W": frozenset(range(256)) - _WORD,
+                    "S": frozenset(range(256)) - _SPACE,
+                    "n": frozenset({0x0A}), "r": frozenset({0x0D}),
+                    "t": frozenset({0x09})}
+
+
+def _char_charset(ch: str, nocase: bool):
+    """Possible first bytes of a literal char (None = any/unknown)."""
+    try:
+        variants = {ch, ch.lower(), ch.upper()} if nocase else {ch}
+        return {v.encode("utf-8")[0] for v in variants if v}
+    except (UnicodeEncodeError, IndexError):
+        return None
+
+
+def _class_charset(body: str, nocase: bool):
+    """Possible bytes of a ``[...]`` class, or None when unsure (any).
+
+    Used only by the adjacent-quantifier ReDoS guard, so unsure must
+    mean "assume overlap", never "assume disjoint".
+    """
+    inner = body[1:-1]
+    negated = inner.startswith("^")
+    if negated:
+        inner = inner[1:]
+    chars: set[int] = set()
+    i, n = 0, len(inner)
+    while i < n:
+        ch = inner[i]
+        if ch == "\\":
+            esc = inner[i + 1:i + 2]
+            if esc in _ESCAPE_CHARSETS:
+                chars |= _ESCAPE_CHARSETS[esc]
+                i += 2
+                continue
+            if esc == "x" and i + 3 < n + 1 and len(inner[i + 2:i + 4]) == 2:
+                try:
+                    chars.add(int(inner[i + 2:i + 4], 16))
+                except ValueError:
+                    return None
+                i += 4
+                continue
+            if not esc:
+                return None
+            chars |= _char_charset(esc, nocase) or set()
+            i += 2
+            continue
+        if i + 2 < n and inner[i + 1] == "-" and inner[i + 2] != "]":
+            lo, hi = ord(ch), ord(inner[i + 2])
+            if lo > 127 or hi > 127 or hi < lo:
+                return None
+            chars |= set(range(lo, hi + 1))
+            i += 3
+            continue
+        if ch == "-":
+            chars.add(0x2D)
+            i += 1
+            continue
+        got = _char_charset(ch, nocase)
+        if got is None:
+            return None
+        # The translation emits each UTF-8 byte as a class member.
+        try:
+            chars |= set(ch.encode("utf-8"))
+        except UnicodeEncodeError:
+            return None
+        i += 1
+    if nocase:
+        chars |= {c - 32 for c in chars if 0x61 <= c <= 0x7A}
+        chars |= {c + 32 for c in chars if 0x41 <= c <= 0x5A}
+    if negated:
+        chars = set(range(256)) - chars
+    return chars
+
+
+def _translate_regex(pattern: str, sid: str,
+                     nocase: bool = False) -> bytes:
     """Validate the supported regex subset and translate to bytes-re.
 
     Raises YaraLiteError for anything outside the subset or past the
@@ -146,15 +231,61 @@ def _translate_regex(pattern: str, sid: str) -> bytes:
     def err(msg):
         return YaraLiteError(f"regex string {sid}: {msg}")
 
-    if not pattern:
+    if not isinstance(pattern, str) or not pattern:
         raise err("empty regex")
+    if any(0xD800 <= ord(c) <= 0xDFFF for c in pattern):
+        raise err("lone surrogate in regex (not valid UTF-8 text)")
     if len(pattern) > MAX_REGEX_LENGTH:
         raise err(f"pattern longer than {MAX_REGEX_LENGTH} chars "
                   f"(safety cap)")
     out = bytearray()
-    # Stack of [has_quantifier, has_alternation] per open group.
-    groups: list[list[bool]] = []
+    # Stack of [has_quantifier, has_alternation, first_charset, seen]
+    # per open group; first_charset is the set of possible first bytes
+    # (None = any/unknown) for the adjacent-quantifier guard.
+    groups: list[list] = []
     prev = "start"      # start | atom | quantifier | group_open | alternation
+    # Adjacent variable quantifiers over overlapping charsets
+    # (a*a*b, .*.*b, [a-z]*[a-z]*b) backtrack combinatorially even
+    # though no group is quantified, so track the charset of the last
+    # variably-quantified atom until a required atom separates it
+    # from the next quantifier.
+    atom_charset: set | None = set()
+    atom_pending = False          # last token was an atom
+    atom_separator = True         # ...and it separates quantifiers
+    prev_var_charset: set | None = None
+    prev_var_active = False
+    prev_var_depth = 0
+
+    def note_atom(charset, separator: bool = True,
+                  clear_prev: bool = True) -> None:
+        nonlocal atom_charset, atom_pending, atom_separator
+        nonlocal prev_var_active
+        # A required atom separates quantifiers only at or outside the
+        # depth where the quantifier appeared: atoms inside a group
+        # that is itself about to be quantified ((ab)*(ab)*) do not.
+        if clear_prev and atom_pending and atom_separator and \
+                len(groups) <= prev_var_depth:
+            prev_var_active = False
+        atom_charset = charset
+        atom_pending = True
+        atom_separator = separator
+        if groups and not groups[-1][3]:
+            groups[-1][2] = charset
+            groups[-1][3] = True
+        elif groups and groups[-1][3] is None:
+            # First atom of a new alternation branch: union firsts.
+            first = groups[-1][2]
+            groups[-1][2] = None if first is None or charset is None \
+                else first | charset
+            groups[-1][3] = True
+
+    def overlaps(a, b) -> bool:
+        if a is not None and not a:
+            return False
+        if b is not None and not b:
+            return False
+        return a is None or b is None or bool(a & b)
+
     i, n = 0, len(pattern)
     while i < n:
         ch = pattern[i]
@@ -162,7 +293,7 @@ def _translate_regex(pattern: str, sid: str) -> bytes:
             nxt = pattern[i + 1:i + 2]
             if not nxt:
                 raise err("trailing backslash")
-            if nxt.isdigit():
+            if nxt in "0123456789":
                 raise err(f"backreference \\{nxt} is not supported")
             if nxt in "bBAzZ":
                 raise err(f"\\{nxt} is not supported in yara_lite regexes")
@@ -172,15 +303,22 @@ def _translate_regex(pattern: str, sid: str) -> bytes:
                         c in "0123456789abcdefABCDEF" for c in digits):
                     raise err(r"invalid \x escape (want \xHH)")
                 out += b"\\x" + digits.encode()
+                charset = {int(digits, 16)}
+                if nocase:
+                    charset |= {c ^ 0x20 for c in charset
+                                if chr(c).isalpha() and c < 128}
                 i += 4
             elif nxt in _REGEX_ESCAPES:
                 out += b"\\" + nxt.encode()
+                charset = set(_ESCAPE_CHARSETS[nxt])
                 i += 2
             elif not nxt.isalnum():
                 out += b"\\" + nxt.encode("utf-8")
+                charset = _char_charset(nxt, nocase)
                 i += 2
             else:
                 raise err(f"unsupported escape \\{nxt}")
+            note_atom(charset)
             prev = "atom"
             continue
         if ch == "[":
@@ -192,7 +330,7 @@ def _translate_regex(pattern: str, sid: str) -> bytes:
             while j < n and pattern[j] != "]":
                 if pattern[j] == "\\":
                     esc = pattern[j + 1:j + 2]
-                    if esc.isdigit() or esc in "bB":
+                    if esc in "0123456789" or esc in "bB":
                         raise err(f"unsupported escape \\{esc} in class")
                     j += 2
                 else:
@@ -209,13 +347,14 @@ def _translate_regex(pattern: str, sid: str) -> bytes:
                     out += "".join(f"\\x{b:02x}"
                                    for b in c.encode("utf-8")).encode()
             i = j + 1
+            note_atom(_class_charset(body, nocase))
             prev = "atom"
             continue
         if ch == "(":
             if pattern[i + 1:i + 2] == "?":
                 raise err("group extensions (?...) / lookaround are not "
                           "supported")
-            groups.append([False, False])
+            groups.append([False, False, set(), False])
             out += b"(?:"
             i += 1
             prev = "group_open"
@@ -223,12 +362,16 @@ def _translate_regex(pattern: str, sid: str) -> bytes:
         if ch == ")":
             if not groups:
                 raise err("unbalanced ')'")
-            has_quant, has_alt = groups.pop()
+            has_quant, has_alt, first_charset, _seen = groups.pop()
             if groups:  # propagate so ((a+))+ is also caught
                 groups[-1][0] = groups[-1][0] or has_quant
                 groups[-1][1] = groups[-1][1] or has_alt
             out += b")"
             i += 1
+            # A group containing a quantifier may match empty, so it
+            # does not separate quantifiers around it ((a*)a*).
+            note_atom(first_charset, separator=not has_quant,
+                      clear_prev=False)
             # Remember for a following quantifier.
             prev = ("group_quantified" if has_quant else
                     "group_alternation" if has_alt else "atom")
@@ -236,14 +379,17 @@ def _translate_regex(pattern: str, sid: str) -> bytes:
         if ch == "|":
             if groups:
                 groups[-1][1] = True
+                groups[-1][3] = None  # next atom starts a new branch
+            prev_var_active = False
+            atom_pending = False
             out += b"|"
             i += 1
             prev = "alternation"
             continue
         if ch in "*+?" or (ch == "{" and re.match(
-                r"\{\d+(,\d*)?\}", pattern[i:])):
+                r"\{[0-9]+(,[0-9]*)?\}", pattern[i:])):
             if ch == "{":
-                m = re.match(r"\{(\d+)(?:,(\d*))?\}", pattern[i:])
+                m = re.match(r"\{([0-9]+)(?:,([0-9]*))?\}", pattern[i:])
                 lo = int(m.group(1))
                 hi = lo if m.group(2) is None else (
                     int(m.group(2)) if m.group(2) else None)
@@ -270,6 +416,22 @@ def _translate_regex(pattern: str, sid: str) -> bytes:
             if prev == "group_alternation":
                 raise err("quantified group containing alternation, "
                           "e.g. (a|aa)+, is not supported (ReDoS guard)")
+            if ch == "{":
+                variable = hi is None or hi > lo
+            else:
+                variable = token in ("*", "+", "?")
+            if variable and prev_var_active and \
+                    overlaps(prev_var_charset, atom_charset):
+                raise err("adjacent variable quantifiers over "
+                          "overlapping character sets, e.g. a*a*b, "
+                          "are not supported (ReDoS guard)")
+            if variable:
+                prev_var_active = True
+                prev_var_charset = atom_charset
+                prev_var_depth = len(groups)
+            else:
+                prev_var_active = False
+            atom_pending = False
             if groups:
                 groups[-1][0] = True
             out += token.encode()
@@ -289,6 +451,7 @@ def _translate_regex(pattern: str, sid: str) -> bytes:
         if ch == ".":
             out += b"."
             i += 1
+            note_atom(None)  # any byte
             prev = "atom"
             continue
         # Plain literal character.
@@ -298,6 +461,7 @@ def _translate_regex(pattern: str, sid: str) -> bytes:
             out += "".join(f"\\x{b:02x}"
                            for b in ch.encode("utf-8")).encode()
         i += 1
+        note_atom(_char_charset(ch, nocase))
         prev = "atom"
     if groups:
         raise err("unbalanced '('")
@@ -328,8 +492,8 @@ class _Token:
 
 _ESCAPES = {'"': '"', "\\": "\\", "n": "\n", "r": "\r", "t": "\t"}
 _IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_NUMBER_RE = re.compile(r"0[xX][0-9A-Fa-f]+|\d+(?:\.\d+)?")
-_HEX_JUMP_RE = re.compile(r"\[(\d*)-(\d*)\]|\[(\d+)\]")
+_NUMBER_RE = re.compile(r"0[xX][0-9A-Fa-f]+|[0-9]+(?:\.[0-9]+)?")
+_HEX_JUMP_RE = re.compile(r"\[([0-9]*)-([0-9]*)\]|\[([0-9]+)\]")
 _HEX_CHUNK_RE = re.compile(r"[0-9A-Fa-f?]+")
 
 
@@ -397,7 +561,7 @@ class _Lexer:
                 raise self._err(f"expected an identifier after {ch!r}")
             self.pos = m.end()
             return _Token(kind, ch + m.group(), line, start, self.pos)
-        if ch.isdigit():
+        if ch in "0123456789":
             m = _NUMBER_RE.match(text, self.pos)
             raw = m.group()
             self.pos = m.end()
@@ -406,7 +570,9 @@ class _Lexer:
             value = int(raw, 16) if raw.lower().startswith("0x") else (
                 float(raw) if "." in raw else int(raw))
             return _Token("NUMBER", value, line, start, self.pos)
-        if ch.isalpha() or ch == "_":
+        if ch == "_" or "a" <= ch <= "z" or "A" <= ch <= "Z":
+            # ASCII only: str.isalpha() also matches e.g. "é", which
+            # _IDENT_RE then fails to match (None.end() crash).
             m = _IDENT_RE.match(text, self.pos)
             self.pos = m.end()
             return _Token("IDENT", m.group(), line, start, self.pos)
@@ -621,7 +787,7 @@ class _Parser:
                 if mod not in mods:
                     mods.append(mod)
             try:
-                _translate_regex(pattern, sid)  # validate subset + caps
+                _translate_regex(pattern, sid, "nocase" in mods)  # validate
             except YaraLiteError as exc:
                 raise self._err(tok, str(exc)) from exc
             rule.strings[sid] = StringDef(sid, "regex", pattern,
@@ -1053,6 +1219,125 @@ def _hex_regex(pattern: str) -> re.Pattern:
     return re.compile(b"".join(parts), re.DOTALL)
 
 
+def _hex_offsets(pattern: str, data: bytes, sid: str) -> list[int]:
+    """Match offsets for a normalised hex pattern containing jumps.
+
+    A backtracking regex over ``.{0,10000}.{0,10000}`` partitions the
+    gap combinatorially on repetitive data, so jumps are matched with
+    a reverse bitmask DP instead: bit *i* of ``reachable`` means the
+    remaining pattern can match starting at offset *i*.  A byte
+    segment ANDs shifted per-byte match masks; a jump ``[lo-hi]`` is
+    the OR of ``reachable`` shifted by every amount in ``[lo, hi]``,
+    computed by doubling in O(log(hi-lo)) big-int shifts.  Work is
+    O(tokens x len(data) / wordsize) in C, independent of how many
+    ways the jumps could partition the data.
+    """
+    items: list[tuple] = []       # ("seg", [(value, mask), ...]) | ("jump", lo, hi)
+    segment: list[tuple[int, int]] = []
+    jumps = jump_total = byte_tokens = 0
+
+    def flush() -> None:
+        nonlocal segment
+        if segment:
+            items.append(("seg", segment))
+            segment = []
+
+    for tok in pattern.split():
+        m = re.fullmatch(r"\[([0-9]+)-([0-9]+)\]", tok)
+        if m:
+            lo, hi = int(m.group(1)), int(m.group(2))
+            jumps += 1
+            jump_total += hi
+            if hi < lo or hi > MAX_HEX_JUMP or jumps > MAX_HEX_JUMPS \
+                    or jump_total > MAX_HEX_JUMP_TOTAL:
+                raise YaraLiteError(
+                    f"hex string {sid}: jump {tok} past safety caps "
+                    f"(max {MAX_HEX_JUMP} per jump, {MAX_HEX_JUMPS} "
+                    f"jumps, {MAX_HEX_JUMP_TOTAL} total)")
+            flush()
+            items.append(("jump", lo, hi))
+            continue
+        token = tok.upper()
+        if token in ("??", "?"):
+            value, mask = 0, 0x00
+        elif len(token) == 2 and all(
+                c in "0123456789ABCDEF?" for c in token):
+            if "?" not in token:
+                value, mask = int(token, 16), 0xFF
+            elif token[0] == "?":
+                value, mask = int(token[1], 16), 0x0F
+            else:
+                value, mask = int(token[0], 16) * 16, 0xF0
+        else:
+            raise YaraLiteError(
+                f"hex string {sid}: invalid token {tok!r}")
+        byte_tokens += 1
+        if byte_tokens > MAX_HEX_TOKENS:
+            raise YaraLiteError(
+                f"hex string {sid} longer than {MAX_HEX_TOKENS} "
+                "bytes (safety cap)")
+        segment.append((value, mask))
+    flush()
+    if not byte_tokens:
+        raise YaraLiteError(
+            f"hex string {sid} has only jumps; at least one byte "
+            "token is required")
+
+    n = len(data)
+    mask_cache: dict[tuple[int, int], int] = {}
+
+    def byte_mask(value: int, mask: int) -> int:
+        key = (value, mask)
+        got = mask_cache.get(key)
+        if got is not None:
+            return got
+        if mask == 0:
+            got = (1 << n) - 1 if n else 0
+        else:
+            bits = bytearray((n + 7) // 8)
+            for byte in range(256):
+                if byte & mask != value:
+                    continue
+                needle = bytes((byte,))
+                pos = data.find(needle)
+                while pos >= 0:
+                    bits[pos >> 3] |= 1 << (pos & 7)
+                    pos = data.find(needle, pos + 1)
+            got = int.from_bytes(bits, "little")
+        mask_cache[key] = got
+        return got
+
+    reachable = (1 << (n + 1)) - 1   # empty suffix matches anywhere
+    for item in reversed(items):
+        if item[0] == "jump":
+            _, lo, hi = item
+            reachable >>= lo
+            width = hi - lo
+            covered = 0
+            while covered < width:
+                take = min(covered + 1, width - covered)
+                reachable |= reachable >> take
+                covered += take
+        else:
+            seg = item[1]
+            seg_mask = None
+            for j, (value, mask) in enumerate(seg):
+                shifted = byte_mask(value, mask) >> j
+                seg_mask = shifted if seg_mask is None \
+                    else seg_mask & shifted
+                if not seg_mask:
+                    break
+            reachable = (seg_mask or 0) & (reachable >> len(seg))
+        if not reachable:
+            break
+    offsets = []
+    while reachable and len(offsets) < MAX_MATCHES_PER_STRING:
+        lowest = reachable & -reachable
+        offsets.append(lowest.bit_length() - 1)
+        reachable ^= lowest
+    return offsets
+
+
 def _find_text_offsets(sdef: StringDef, data: bytes) -> list[int] | None:
     """Literal-search offsets, or None to fall back to regexes.
 
@@ -1089,6 +1374,11 @@ def _find_text_offsets(sdef: StringDef, data: bytes) -> list[int] | None:
 
 
 def _find_offsets(sdef: StringDef, data: bytes) -> list[int]:
+    if sdef.kind not in ("text", "hex", "regex") \
+            or not isinstance(sdef.value, str):
+        raise YaraLiteError(
+            f"string {sdef.id}: malformed definition "
+            f"(kind={sdef.kind!r}); build rules with parse_yara_rules()")
     if sdef.kind == "text":
         found = _find_text_offsets(sdef, data)
         if found is not None:
@@ -1098,16 +1388,22 @@ def _find_offsets(sdef: StringDef, data: bytes) -> list[int]:
             raise YaraLiteError(
                 f"hex string {sdef.id} longer than {MAX_HEX_TOKENS} "
                 "bytes (safety cap)")
-        rx = _hex_regex(sdef.value)
+        if "[" in sdef.value:
+            return _hex_offsets(sdef.value, data, sdef.id)
+        try:
+            rx = _hex_regex(sdef.value)
+        except ValueError as exc:
+            raise YaraLiteError(
+                f"hex string {sdef.id}: {exc}") from exc
         regexes = [re.compile(b"(?=(?:" + rx.pattern + b"))", re.DOTALL)]
     elif sdef.kind == "regex":
         flags = re.IGNORECASE if sdef.nocase else 0
         if "dotall" in sdef.modifiers:
             flags |= re.DOTALL
-        body = _translate_regex(sdef.value, sdef.id)
+        body = _translate_regex(sdef.value, sdef.id, sdef.nocase)
         regexes = [re.compile(b"(?=(?:" + body + b"))", flags)]
         data = data[:MAX_REGEX_SCAN_BYTES]
-    else:
+    else:  # text, wide+nocase
         regexes = _text_regexes(sdef)
     offsets: set[int] = set()
     for rx in regexes:
@@ -1197,6 +1493,10 @@ def match_rules(rules, data: bytes) -> list[dict]:
     """
     if isinstance(rules, str):
         rules = parse_yara_rules(rules)
+    if rules is not None and not isinstance(rules, (list, tuple)):
+        raise YaraLiteError(
+            f"expected rule text or a list of Rule, got "
+            f"{type(rules).__name__}")
     if data is None:
         data = b""
     if isinstance(data, (bytes, mmap.mmap)):
@@ -1210,6 +1510,11 @@ def match_rules(rules, data: bytes) -> list[dict]:
     data = bytes(data)
     results = []
     for rule in rules or []:
+        if not isinstance(getattr(rule, "strings", None), dict) \
+                or not isinstance(getattr(rule, "meta", None), dict):
+            raise YaraLiteError(
+                "malformed rule object; build rules with "
+                "parse_yara_rules()")
         hits = {}
         for sid, sdef in rule.strings.items():
             offsets = _find_offsets(sdef, data)

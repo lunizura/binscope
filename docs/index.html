@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bintriage — triage any binary in seconds</title>
+<meta name="description" content="bintriage triages PE/ELF/Mach-O/WASM/Java/DEX/.NET/archive binaries in seconds: entropy, strings, diffing, signature scanning, HTML reports. Zero dependencies, pure Python 3.10+.">
+<link rel="canonical" href="https://lunizura.github.io/bintriage/">
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --border: #30363d;
+    --text: #e6edf3; --muted: #9da7b3; --accent: #bc8cff; --accent2: #39c5cf;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  main { max-width: 880px; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+  h1 { font-size: 2.6rem; margin: 0 0 .25rem; letter-spacing: -.02em; }
+  h1 .accent { color: var(--accent); }
+  .tagline { font-size: 1.2rem; color: var(--muted); margin: 0 0 1.5rem; }
+  .badges { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 2rem; }
+  .badge {
+    border: 1px solid var(--border); border-radius: 999px; padding: .15rem .8rem;
+    font-size: .85rem; color: var(--accent2); background: var(--panel);
+  }
+  .cards {
+    display: grid; gap: 1rem; margin: 2rem 0;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+  .card {
+    display: block; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 1.1rem 1.25rem; color: inherit;
+    text-decoration: none;
+  }
+  .card:hover, .card:focus-visible { border-color: var(--accent); }
+  .card h2 { font-size: 1.05rem; margin: 0 0 .4rem; color: var(--accent); }
+  .card p { margin: 0; color: var(--muted); font-size: .95rem; }
+  figure { margin: 2rem 0; }
+  figure img {
+    width: 100%; height: auto; border: 1px solid var(--border); border-radius: 12px;
+  }
+  figcaption { color: var(--muted); font-size: .9rem; margin-top: .5rem; }
+  pre {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1rem 1.25rem; overflow-x: auto; font-size: .92rem;
+  }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  p code, li code { color: var(--accent2); }
+  a { color: var(--accent2); }
+  footer { color: var(--muted); font-size: .9rem; border-top: 1px solid var(--border);
+           margin-top: 3rem; padding-top: 1.25rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>bin<span class="accent">triage</span> 🔭</h1>
+  <p class="tagline">Triage any binary in seconds — PE / ELF / Mach-O / WebAssembly /
+  Java / DEX / .NET / archives, parsed from scratch. The first five minutes of
+  analysis without installing a 200&nbsp;MB toolchain.</p>
+
+  <div class="badges">
+    <span class="badge">zero dependencies</span>
+    <span class="badge">pure Python 3.10+</span>
+    <span class="badge">nothing executed, archives never extracted</span>
+    <span class="badge">versioned JSON report</span>
+  </div>
+
+  <p>Built for reverse engineers and game modders: format parsing, entropy and
+  packing hints, categorised strings, capability groups from imports, binary
+  diffing, signature scanning, carving, fuzzy hashing, and self-contained HTML
+  reports. Formerly <em>binscope</em>; renamed to avoid confusion with Microsoft
+  BinScope/BinSkim (the <code>binscope</code> command remains as a deprecated
+  alias). Not affiliated with Microsoft.</p>
+
+  <div class="cards">
+    <a class="card" href="demo.html">
+      <h2>Static demo →</h2>
+      <p>No server, no upload: what bintriage produces, shown with a generated
+      sample report from a synthetic PE file.</p>
+    </a>
+    <a class="card" href="assets/sample-report.html">
+      <h2>Sample HTML report →</h2>
+      <p>The real generated report for the synthetic <code>sample.exe</code>:
+      sections, entropy, imports, capabilities and packing hints.</p>
+    </a>
+    <a class="card" href="schema/bintriage-report-v1.schema.json">
+      <h2>JSON report schema →</h2>
+      <p><code>bintriage info --json</code> emits <code>schema_version: "1.0"</code>.
+      This JSON Schema (draft 2020-12) is the machine-readable contract scripts
+      and agents can validate against; its canonical URL is
+      <code>https://lunizura.github.io/bintriage/schema/bintriage-report-v1.schema.json</code>.</p>
+    </a>
+    <a class="card" href="report-spec.md">
+      <h2>Report spec →</h2>
+      <p>The human-readable specification of the versioned
+      <code>info --json</code> payload: core, conditional and open-ended fields,
+      and the 1.x stability promise.</p>
+    </a>
+    <a class="card" href="ci-triage.md">
+      <h2>CI triage Action →</h2>
+      <p>Run bintriage on your build output in GitHub Actions: per-file JSON +
+      HTML reports, a step-summary table, an uploaded artifact, and an optional
+      max-hints gate.</p>
+    </a>
+    <a class="card" href="golden-corpus.md">
+      <h2>Golden corpus →</h2>
+      <p>Deterministic synthetic PE/ELF/Mach-O/WASM samples whose exact expected
+      output is pinned in tests, so parser changes cannot drift silently.</p>
+    </a>
+  </div>
+
+  <figure>
+    <img src="assets/report.png" alt="bintriage HTML report for a binary, showing format, sections, entropy and imports" loading="lazy">
+    <figcaption>A bintriage HTML report — one self-contained file, inline CSS/SVG,
+    zero external assets.</figcaption>
+  </figure>
+
+  <h2>Try it</h2>
+  <pre><code>pip install git+https://github.com/lunizura/bintriage
+bintriage info game.exe            # format, sections, imports, hints
+bintriage report game.exe          # -&gt; game-bintriage.html (shareable, offline)
+bintriage info game.exe --json     # versioned JSON for scripts and agents
+bintriage diff old.dll new.dll --html diff.html   # what did the patch change?</code></pre>
+
+  <h2>Honest labels</h2>
+  <ul>
+    <li>Function finding is a prologue-pattern <em>heuristic</em>, not a disassembler.</li>
+    <li>The ssdeep-format hash is compatible-ish, not verified byte-for-byte
+    against libfuzzy; TLSH is deliberately not implemented.</li>
+    <li>Authenticode support is a certificate-table inventory — no signature
+    or chain validation.</li>
+    <li>YARA-lite is a documented subset; unsupported rules error clearly
+    instead of matching wrongly.</li>
+  </ul>
+
+  <p>More: <a href="usage.md">usage guide</a> ·
+  <a href="formats.md">format coverage</a> ·
+  <a href="signatures.md">signature format</a> ·
+  <a href="https://github.com/lunizura/bintriage">source on GitHub</a></p>
+
+  <footer>bintriage — MIT licensed, zero dependencies. Nothing is executed;
+  archives are listed, never extracted.</footer>
+</main>
+</body>
+</html>

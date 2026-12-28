@@ -86,7 +86,7 @@ def _as_bytes(data):
 def _clamp(value, default: int, lo: int, hi: int) -> int:
     try:
         return max(lo, min(hi, int(value)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -279,7 +279,9 @@ def find_functions(data, arch: str = "x64", sections=None,
         max_results = _clamp(max_results, MAX_FUNCTIONS, 0, MAX_FUNCTIONS)
         try:
             min_confidence = float(min_confidence)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
+            min_confidence = 0.0
+        if min_confidence != min_confidence:  # NaN
             min_confidence = 0.0
 
         ranges = [(0, len(data))]
@@ -294,12 +296,23 @@ def find_functions(data, arch: str = "x64", sections=None,
                 try:
                     start = max(0, int(sect.get("offset", 0)))
                     size = max(0, int(sect.get("size", 0)))
-                except (TypeError, ValueError):
+                except (TypeError, ValueError, OverflowError):
                     continue
                 end = min(len(data), start + size)
                 if end > start:
                     ranges.append((start, end))
             ranges.sort()
+            # Merge overlapping ranges: a crafted info dict with many
+            # sections over the same bytes must not rescan (or
+            # re-report) the same range once per section.
+            merged: list[tuple[int, int]] = []
+            for start, end in ranges:
+                if merged and start <= merged[-1][1]:
+                    if end > merged[-1][1]:
+                        merged[-1] = (merged[-1][0], end)
+                else:
+                    merged.append((start, end))
+            ranges = merged
 
         found: list[dict] = []
         for start, end in ranges:
@@ -611,7 +624,15 @@ def export_hash(info, algo: str = "md5") -> str | None:
 
 def section_hashes(data, info, max_sections: int = 128) -> list[dict]:
     """Per-section md5/sha256/ssdeep over the section's raw bytes
-    (clamped to the file).  Malformed sections are skipped."""
+    (clamped to the file).  Malformed sections are skipped.
+
+    ssdeep is a per-byte Python loop, so identical ranges are hashed
+    once (cache) and the total bytes fed to ssdeep are budgeted
+    relative to the file size: a crafted section table with many
+    overlapping sections over the same bytes must not amplify into
+    ``sections x file_size`` of Python-loop work.  Sections past the
+    budget report ``"ssdeep": None`` (md5/sha256 are C-speed and are
+    always computed)."""
     out = []
     try:
         data = _as_bytes(data)
@@ -619,6 +640,9 @@ def section_hashes(data, info, max_sections: int = 128) -> list[dict]:
             return out
         sections = info.get("sections")
         limit = _clamp(max_sections, 128, 0, 1024)
+        budget = max(2 * 1024 * 1024,
+                     min(16 * 1024 * 1024, 2 * len(data)))
+        cache: dict[tuple[int, int], tuple[str, str, str | None]] = {}
         for sect in (sections if isinstance(sections, (list, tuple))
                      else [])[:limit]:
             if not isinstance(sect, dict):
@@ -626,17 +650,28 @@ def section_hashes(data, info, max_sections: int = 128) -> list[dict]:
             try:
                 start = max(0, int(sect.get("offset", 0)))
                 size = max(0, int(sect.get("size", 0)))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, OverflowError):
                 continue
             chunk = data[start:start + size]
+            key = (start, len(chunk))
+            hashed = cache.get(key)
+            if hashed is None:
+                if len(chunk) <= budget:
+                    budget -= len(chunk)
+                    fuzzy = ssdeep_hash(chunk)
+                else:
+                    fuzzy = None
+                hashed = (hashlib.md5(chunk).hexdigest(),
+                          hashlib.sha256(chunk).hexdigest(), fuzzy)
+                cache[key] = hashed
             out.append({
                 "name": str(sect.get("name", "")),
                 "offset": start,
                 "size": size,
                 "size_hashed": len(chunk),
-                "md5": hashlib.md5(chunk).hexdigest(),
-                "sha256": hashlib.sha256(chunk).hexdigest(),
-                "ssdeep": ssdeep_hash(chunk),
+                "md5": hashed[0],
+                "sha256": hashed[1],
+                "ssdeep": hashed[2],
             })
         return out
     except Exception:
@@ -651,7 +686,8 @@ def section_hash(data, info) -> str | None:
         if not rows:
             return None
         blob = "\n".join(f"{r['name']}:{r['md5']}" for r in rows)
-        return hashlib.md5(blob.encode()).hexdigest()
+        return hashlib.md5(
+            blob.encode("utf-8", "surrogatepass")).hexdigest()
     except Exception:
         return None
 

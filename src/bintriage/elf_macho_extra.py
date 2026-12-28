@@ -54,7 +54,7 @@ def _as_bytes(data):
 def _clamp(value, default: int, hard_max: int) -> int:
     try:
         value = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
     return max(0, min(value, hard_max))
 

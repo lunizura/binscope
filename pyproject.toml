@@ -33,6 +33,7 @@ binscope = "bintriage.cli:main"  # deprecated alias, former name
 [project.urls]
 Homepage = "https://github.com/lunizura/bintriage"
 Issues = "https://github.com/lunizura/bintriage/issues"
+Documentation = "https://lunizura.github.io/bintriage/"
 
 [tool.setuptools.packages.find]
 where = ["src"]

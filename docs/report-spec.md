@@ -7,7 +7,11 @@ bintriage info FILE --json
 ```
 
 The machine-readable contract is the JSON Schema (draft 2020-12) at
-[`docs/schema/bintriage-report-v1.schema.json`](schema/bintriage-report-v1.schema.json).
+[`docs/schema/bintriage-report-v1.schema.json`](schema/bintriage-report-v1.schema.json),
+published at its canonical URL (the schema's `$id`):
+<https://lunizura.github.io/bintriage/schema/bintriage-report-v1.schema.json>.
+Validators may fetch it from there or use the in-repo copy; they are the
+same file, served from `docs/` via GitHub Pages.
 Every payload carries `"schema_version": "1.0"` today; the schema accepts the
 whole `1.x` series (see [Versioning](#versioning)).
 
