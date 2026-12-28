@@ -63,7 +63,7 @@ jobs:
           echo "reports: ${{ steps.bintriage.outputs.report-dir }}"
 ```
 
-Pin the action to a commit SHA (or a release tag, once one exists)
+Pin the action to a commit SHA (or the `v0.4.0` release tag)
 instead of `@main` if you want reproducible CI — the pinned ref also
 pins the bintriage version, since the action installs from that checkout.
 
@@ -75,7 +75,8 @@ Working inside this repository itself, use the local path instead:
 | Input | Required | Default | Meaning |
 | --- | --- | --- | --- |
 | `files` | yes | — | Paths or glob patterns, one per line (comma-separated also works). Globs are recursive: `dist/**/*.dll` matches at any depth, including directly in `dist/`. A pattern that matches nothing **fails the step** — a typo must not silently skip triage. If one extension is legitimately absent on some matrix leg, use a single broader glob or condition the step. |
-| `max-hints` | no | *(empty)* | Per-file gate: fail the job if any single file's `hints` list (from `bintriage info --json` — high-entropy executable sections, packer section names, suspiciously few imports, …) is longer than this. Empty means report only, never fail on hints. Must be a non-negative integer. Read the UPX caveat below before picking a number. |
+| `max-hints` | no | *(empty)* | Per-file gate: fail if any file has more warning-severity `hint_details` than this (info noise never counts). Empty means report only, never fail on hints. Must be a non-negative integer. Read the UPX caveat below before picking a number. |
+| `baseline` | no | *(empty)* | Baseline `info --json` report; with exactly one file, runs `bintriage compare` and fails on format/mitigation/RWX regression. |
 | `python-version` | no | `"3.12"` | Passed to `actions/setup-python`. bintriage needs Python 3.10+. Quote it in YAML so `3.10` is not read as `3.1`. |
 | `output-dir` | no | `bintriage-triage-reports` | Directory the reports are written to (plain path, no glob characters). |
 | `artifact-name` | no | `bintriage-triage` | Name of the uploaded artifact. Change it when using the action more than once in a job. |

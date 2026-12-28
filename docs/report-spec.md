@@ -43,7 +43,7 @@ malformed files:
 | `schema_version` | string | `"MAJOR.MINOR"`, currently `"1.0"` |
 | `kind` | string | Payload kind; this spec covers `"info"` |
 | `tool` | object | `{name: "bintriage", version}` provenance |
-| `signatures_version` | string | Built-in signature data version |
+| `signatures_version` | integer | Built-in signature data version |
 | `limits` | object | Caps applied while producing the report |
 | `hint_details` | object[] | Stable `{id, severity, message}` hints; gate on id/severity, not prose |
 | `file` | string | Path exactly as passed on the command line; not canonicalised, may be relative, may not exist when read later. Treat as potentially sensitive (it can leak directory layout) before sharing a report |
@@ -252,6 +252,10 @@ fields, not just the verdict.
 - Provenance: `tool {name, version}`, `signatures_version`, and effective
   `limits` are emitted because config can change output for the same file.
 - `hint_details[]` is the stable hint contract (`id`, `severity`, `message`);
-  `hints[]` mirrors the messages for compatibility. Gate on ids, not prose.
+  `hints[]` mirrors the messages for compatibility. Gate on ids, not prose. Hint ids in 1.0:
+`high-entropy-overall` (info >6.8, warning >7.2),
+`high-entropy-executable-section` (warning),
+`high-entropy-section` (info), `mostly-zero-section` (info),
+`packer-section-name` (warning), `few-imports-packed` (warning).
 - Only the required core is stable within 1.x; `extra`/`deep`/`analysis`
   internals may change.

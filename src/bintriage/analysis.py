@@ -222,7 +222,7 @@ def _looks_dotnet(info: dict, imports: list, total_funcs: int) -> bool:
 
 
 def packing_hint_details(info: dict, data, *, overall_entropy: float | None = None,
-                  is_dotnet: bool | None = None, context=None) -> list[str]:
+                  is_dotnet: bool | None = None, context=None) -> list[dict]:
     """Packing heuristics; also fills in per-section entropy in ``info``.
 
     ``overall_entropy`` lets callers that already computed ``entropy(data)``

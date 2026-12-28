@@ -32,7 +32,7 @@ SUPPORTED_KEYWORDS = {
     "$schema", "$id", "$defs", "title", "description",
 }
 
-CORE_REQUIRED = ["schema_version", "hint_details", "tool", "kind", "file", "size", "entropy", "hashes", "imphash", "hints", "capabilities", "format", "sections", "imports", "exports", "extra", "deep", "format_extra", "dotnet", "analysis"]
+CORE_REQUIRED = ["schema_version", "hint_details", "tool", "kind", "file", "size", "entropy", "hashes", "imphash", "hints", "capabilities", "format", "sections", "imports", "exports", "extra", "deep", "format_extra", "dotnet", "analysis", "signatures_version", "limits"]
 
 
 # ------------------------------------------------------------- validator --

@@ -22,6 +22,8 @@ fallback. Spec-first flagship pass:
   0% packed-hint false positives (`docs/proof-corpus.md`).
 - Bounded fuzzing: 273k cases, 12 bug classes fixed incl. two
   ReDoS/backtracking hangs (`docs/fuzzing.md`).
+- Stable `hint_details` ids/severities; Action warning-only gate +
+  baseline compare input.
 - GitHub Pages demo + canonical schema URL
   https://lunizura.github.io/bintriage/schema/bintriage-report-v1.schema.json
 

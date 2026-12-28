@@ -267,7 +267,13 @@ def compare_reports(old: dict, new: dict) -> dict:
     exports_old, exports_new = _str_set(old, "exports"), _str_set(new, "exports")
     exports = {"added": sorted(exports_new - exports_old),
                "removed": sorted(exports_old - exports_new)}
-    hints_old, hints_new = _str_set(old, "hints"), _str_set(new, "hints")
+    def _hint_ids(report):
+        details = report.get("hint_details")
+        if isinstance(details, list):
+            return {d["id"] for d in details
+                    if isinstance(d, dict) and isinstance(d.get("id"), str)}
+        return _str_set(report, "hints")
+    hints_old, hints_new = _hint_ids(old), _hint_ids(new)
     hints = {"added": sorted(hints_new - hints_old),
              "removed": sorted(hints_old - hints_new)}
 

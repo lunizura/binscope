@@ -754,7 +754,9 @@
     "deep",
     "format_extra",
     "dotnet",
-    "analysis"
+    "analysis",
+    "signatures_version",
+    "limits"
   ],
   "title": "bintriage info report, schema version 1.x",
   "type": "object"
