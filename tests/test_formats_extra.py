@@ -1,4 +1,4 @@
-"""Tests for binscope.formats_extra (wasm / java-class / dex / .NET / archives).
+"""Tests for bintriage.formats_extra (wasm / java-class / dex / .NET / archives).
 
 All fixtures are synthetic bytes built in this file: hand-assembled
 wasm/class/dex/.NET-PE/zip64, stdlib-generated zip/tar/gzip/xz.
@@ -15,7 +15,7 @@ import zlib
 
 import pytest
 
-from binscope.formats_extra import (
+from bintriage.formats_extra import (
     MAX_ARCHIVE_MEMBERS,
     MAX_GZIP_PREVIEW,
     detect_dotnet,

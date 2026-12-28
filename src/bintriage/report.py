@@ -463,7 +463,7 @@ def build_diff_report(data_a, name_a: str, data_b, name_b: str,
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>binscope diff — {_esc(name_a)} vs {_esc(name_b)}</title><style>{CSS}</style></head>
+<title>bintriage diff — {_esc(name_a)} vs {_esc(name_b)}</title><style>{CSS}</style></head>
 <body>
 <header><h1>bin<span class="scope">scope</span> diff</h1>
 <div class="sub">{_esc(name_a)} → {_esc(name_b)} · generated locally, no data left this machine</div></header>
@@ -477,7 +477,7 @@ def build_diff_report(data_a, name_a: str, data_b, name_b: str,
 {_list_section("Imports added", result.get("imports_added", []))}
 {_list_section("Imports removed", result.get("imports_removed", []))}
 </main>
-<footer>binscope — triage any binary in seconds · zero dependencies</footer>
+<footer>bintriage — triage any binary in seconds · zero dependencies</footer>
 </body></html>"""
 
 
@@ -562,7 +562,7 @@ def build_report(data, filename: str, *,
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>binscope report — {_esc(filename)}</title><style>{CSS}</style></head>
+<title>bintriage report — {_esc(filename)}</title><style>{CSS}</style></head>
 <body>
 <header><h1>bin<span class="scope">scope</span> report</h1>
 <div class="sub">{_esc(filename)} · generated locally, no data left this machine</div></header>
@@ -585,6 +585,6 @@ def build_report(data, filename: str, *,
 <table id="strings"><thead><tr><th>Offset</th><th>Encoding</th><th>Value</th><th>Categories</th></tr></thead>
 <tbody>{str_rows}</tbody></table></section>
 </main>
-<footer>binscope — triage any binary in seconds · zero dependencies</footer>
+<footer>bintriage — triage any binary in seconds · zero dependencies</footer>
 <script>{JS}</script>
 </body></html>"""

@@ -2,9 +2,9 @@ import hashlib
 import os
 import random
 
-from binscope.analysis import (capabilities, categorise, entropy, entropy_windows,
+from bintriage.analysis import (capabilities, categorise, entropy, entropy_windows,
                                extract_strings, hashes, hexdump, imphash, packing_hints)
-from binscope.formats import parse
+from bintriage.formats import parse
 
 
 def test_entropy_empty():
@@ -89,7 +89,7 @@ def test_categorise_plain():
 
 
 def test_hashes():
-    data = b"binscope"
+    data = b"bintriage"
     h = hashes(data)
     assert h["sha256"] == hashlib.sha256(data).hexdigest()
     assert h["md5"] == hashlib.md5(data).hexdigest()
@@ -128,8 +128,10 @@ def test_packing_hints_high_entropy():
 
 
 def test_packing_hints_few_imports(pe_bytes):
+    # Few imports alone is not a packed signal (Opus review false positive):
+    # the synthetic demo PE must not be called packed.
     hints = packing_hints(parse(pe_bytes), pe_bytes)
-    assert any("imported functions" in h for h in hints)
+    assert not any("imported functions" in h for h in hints)
 
 
 def test_packing_hints_sets_section_entropy(pe_bytes):

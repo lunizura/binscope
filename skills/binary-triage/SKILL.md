@@ -1,20 +1,20 @@
 ---
 name: binary-triage
-description: Triage an unknown binary (PE/ELF/Mach-O/WASM/Java/DEX/.NET/archive/save file) with binscope — identify format, packing, imports, capabilities and interesting strings before deeper RE.
+description: Triage an unknown binary (PE/ELF/Mach-O/WASM/Java/DEX/.NET/archive/save file) with bintriage — identify format, packing, imports, capabilities and interesting strings before deeper RE.
 ---
 
-# Binary triage with binscope
+# Binary triage with bintriage
 
 Use when the user asks what a binary is, whether it is packed/obfuscated,
-what it imports, or wants a first-look report. Requires `binscope`
-(`pip install git+https://github.com/lunizura/binscope`, or run
-`PYTHONPATH=src python3 -m binscope` from a checkout).
+what it imports, or wants a first-look report. Requires `bintriage`
+(`pip install git+https://github.com/lunizura/bintriage`, or run
+`PYTHONPATH=src python3 -m bintriage` from a checkout).
 
 ## Workflow
 
 1. **Identify + overview** — always start here, JSON for reliable parsing:
    ```bash
-   binscope info <file> --json
+   bintriage info <file> --json
    ```
    Read: `format`, `arch`, `entropy`, `mitigations`, `sections[]` (watch
    per-section `entropy` and `flags`), `imports[]`, `capabilities`,
@@ -24,37 +24,37 @@ what it imports, or wants a first-look report. Requires `binscope`
    `analysis` (ssdeep/impfuzzy, heuristic function count, encoded
    strings, carved embedded files). A `notes` entry in `analysis`
    means ssdeep/function summary work was capped for size — run
-   `binscope fuzzy <file>` / `binscope functions <file>` for full work.
+   `bintriage fuzzy <file>` / `bintriage functions <file>` for full work.
 
 2. **Judge packing**: overall entropy > 7.2, executable section entropy
    > 7.4, very few imports, or packer section names (UPX etc.) in `hints`
    ⇒ likely packed. Confirm the shape:
    ```bash
-   binscope entropy <file> --window 4096
+   bintriage entropy <file> --window 4096
    ```
 
 3. **Interesting strings** — categorised, so filter instead of dumping:
    ```bash
-   binscope strings <file> --category url --json
-   binscope strings <file> --category api --json
-   binscope strings <file> --category registry --json
+   bintriage strings <file> --category url --json
+   bintriage strings <file> --category api --json
+   bintriage strings <file> --category registry --json
    ```
 
 4. **Embedded / encoded payloads** when packing is suspected:
    ```bash
-   binscope carve <file> --json        # embedded PE/ELF/ZIP/... (listing only)
-   binscope strings <file> --encoded --json
-   binscope archive <file> --json      # if it is zip/tar/gzip (listing only)
+   bintriage carve <file> --json        # embedded PE/ELF/ZIP/... (listing only)
+   bintriage strings <file> --encoded --json
+   bintriage archive <file> --json      # if it is zip/tar/gzip (listing only)
    ```
 
 5. **Known markers**:
    ```bash
-   binscope scan <file> --json
+   bintriage scan <file> --json
    ```
 
 6. **Shareable report** when the user wants something visual:
    ```bash
-   binscope report <file> -o report.html
+   bintriage report <file> -o report.html
    ```
 
 ## Reporting back

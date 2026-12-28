@@ -1,6 +1,6 @@
 import pytest
 
-from binscope.yara_lite import YaraLiteError, match_rules, parse_yara_rules
+from bintriage.yara_lite import YaraLiteError, match_rules, parse_yara_rules
 
 BASIC = """
 rule Demo : tag1 tag2 {

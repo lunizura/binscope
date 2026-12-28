@@ -177,11 +177,70 @@ def entropy_windows(data, window: int = 1024) -> list[dict]:
     return out
 
 
-def packing_hints(info: dict, data, *, overall_entropy: float | None = None) -> list[str]:
+def _context_is_dotnet(context) -> bool | None:
+    """Extract an ``is_dotnet`` verdict from a caller-supplied context.
+
+    Accepts a bool, a ``detect_dotnet``-style dict (``{"is_dotnet": ...}``),
+    or a wrapper dict carrying one under ``"dotnet"``/``"format_extra"``.
+    Returns ``None`` when the context says nothing either way.
+    """
+    if isinstance(context, bool):
+        return context
+    if isinstance(context, dict):
+        if isinstance(context.get("is_dotnet"), bool):
+            return context["is_dotnet"]
+        for key in ("dotnet", "format_extra"):
+            nested = context.get(key)
+            if isinstance(nested, dict) and isinstance(nested.get("is_dotnet"), bool):
+                return nested["is_dotnet"]
+    return None
+
+
+def _looks_dotnet(info: dict, imports: list, total_funcs: int) -> bool:
+    """Auto-detect a .NET assembly from the parsed PE ``info`` alone.
+
+    True when the CLR data directory is present, ``info`` already carries
+    ``is_dotnet``, or the sole imported function is the CLR stub entry
+    point (``_CorExeMain``/``_CorDllMain``, normally from mscoree.dll) —
+    the normal import table of a managed assembly, not a packing sign.
+    """
+    if info.get("is_dotnet") is True:
+        return True
+    dirs = info.get("directories")
+    if isinstance(dirs, dict):
+        if dirs.get("clr") or dirs.get("com_descriptor"):
+            return True
+    elif isinstance(dirs, (list, tuple, set, frozenset)):
+        if "clr" in dirs or "com_descriptor" in dirs:
+            return True
+    if total_funcs == 1:
+        for imp in imports:
+            for fn in imp.get("functions", []):
+                if isinstance(fn, str) and fn.lower() in ("_corexemain", "_cordllmain"):
+                    return True
+    return False
+
+
+def packing_hints(info: dict, data, *, overall_entropy: float | None = None,
+                  is_dotnet: bool | None = None, context=None) -> list[str]:
     """Packing heuristics; also fills in per-section entropy in ``info``.
 
     ``overall_entropy`` lets callers that already computed ``entropy(data)``
     (e.g. the CLI) avoid a second full pass over a large file.
+
+    A small import table (<10 functions) is *not* reported on its own:
+    tiny/native-stub and synthetic binaries legitimately import almost
+    nothing, so that hint requires a corroborating signal — high overall
+    or section entropy, a packer-like section name, or a
+    writable+executable section.  For .NET assemblies (``is_dotnet=True``,
+    a ``context`` carrying that verdict, a CLR directory in ``info``, or a
+    sole ``_CorExeMain``/``_CorDllMain`` import) the few-imports hint is
+    suppressed entirely, since one mscoree import is their normal shape;
+    entropy/packer-name hints still fire on their own evidence.
+    ``is_dotnet=False``/a negative ``context`` only means "not known to
+    be .NET": auto-detection from ``info`` still applies, so a caller
+    passing a negative verdict cannot reintroduce the false positive
+    for an assembly whose CLR directory or stub import is visible here.
     """
     hints = []
     overall = entropy(data) if overall_entropy is None else overall_entropy
@@ -220,14 +279,43 @@ def packing_hints(info: dict, data, *, overall_entropy: float | None = None) -> 
                 hints.append(f"section {s.get('name','')} entropy {e:.2f} — compressed/encrypted data?")
             if fresh and _count_zero(data, offset, offset + chunk_len) / chunk_len > 0.9:
                 hints.append(f"section {s.get('name','')} is >90% zeros — overlay/bss-like")
-    names = " ".join(str(s.get("name", "")).lower() for s in info.get("sections", []))
-    for packer in ("upx", "aspack", "themida", "vmp", "enigma", "mpress", "petite"):
-        if packer in names:
-            hints.append(f"section name suggests packer: {packer}")
+    # Corroborating signals for the few-imports hint (see docstring).
+    # Section entropies read here include the ones computed above.
+    corroborators: list[str] = []
+
+    def corroborate(reason: str) -> None:
+        if reason not in corroborators:
+            corroborators.append(reason)
+
+    if overall > 6.8:
+        corroborate(f"high overall entropy ({overall:.2f})")
+    packers_found = []
+    for s in info.get("sections", []):
+        name = str(s.get("name", ""))
+        flags = str(s.get("flags", ""))
+        for packer in ("upx", "aspack", "themida", "vmp", "enigma", "mpress", "petite"):
+            if packer in name.lower() and packer not in packers_found:
+                packers_found.append(packer)
+                corroborate(f"packer-like section name ({packer})")
+        if "w" in flags and "x" in flags:
+            corroborate(f"writable+executable section {name or '(unnamed)'}")
+        section_entropy = s.get("entropy")
+        if isinstance(section_entropy, (int, float)) \
+                and not isinstance(section_entropy, bool):
+            threshold = 7.4 if "x" in flags else 7.6
+            if section_entropy > threshold:
+                corroborate(f"high-entropy section {name or '(unnamed)'} "
+                            f"({section_entropy:.2f})")
+    for packer in packers_found:
+        hints.append(f"section name suggests packer: {packer}")
     imports = info.get("imports", [])
     total_funcs = sum(len(i.get("functions", [])) for i in imports)
-    if info.get("format") == "pe" and total_funcs and total_funcs < 10:
-        hints.append(f"only {total_funcs} imported functions — typical of packed binaries")
+    dotnet = bool(is_dotnet) or bool(_context_is_dotnet(context)) \
+        or _looks_dotnet(info, imports, total_funcs)
+    if info.get("format") == "pe" and total_funcs and total_funcs < 10 \
+            and corroborators and not dotnet:
+        hints.append(f"only {total_funcs} imported functions, combined with "
+                     f"{'; '.join(corroborators)} — typical of packed binaries")
     return hints
 
 
@@ -373,16 +461,98 @@ def hashes(data) -> dict:
             for name, hasher in zip(("md5", "sha1", "sha256"), hashers)}
 
 
-def imphash(info: dict) -> str | None:
-    """pefile-style import hash: md5 of 'dll.func' list, lowercased, ext stripped."""
+# Ordinal-only imports have no name in the import table; pefile resolves
+# the well-known ws2_32/oleaut32 ordinals to names before hashing, so a
+# bare "ord<N>" would hash differently from pefile for those DLLs.  This
+# is a deliberately small table of the stable, documented ordinals
+# (Winsock 1.1 compatibility ordinals in ws2_32; the Sys*/Variant* block
+# in oleaut32).  Ordinals outside it keep the "ord<N>" form pefile also
+# uses for unmapped ordinals — so this is pefile-*style* and matches
+# pefile for named imports and the ordinals below, but is not a
+# guarantee of pefile-identical output for every ordinal import.
+_ORDINAL_NAMES: dict[str, dict[int, str]] = {
+    "ws2_32": {
+        1: "accept", 2: "bind", 3: "closesocket", 4: "connect",
+        5: "getpeername", 6: "getsockname", 7: "getsockopt",
+        8: "htonl", 9: "htons", 10: "inet_addr", 11: "inet_ntoa",
+        12: "ioctlsocket", 13: "listen", 14: "ntohl", 15: "ntohs",
+        16: "recv", 17: "recvfrom", 18: "select", 19: "send",
+        20: "sendto", 21: "setsockopt", 22: "shutdown", 23: "socket",
+        51: "gethostbyaddr", 52: "gethostbyname", 53: "getprotobyname",
+        54: "getprotobynumber", 55: "getservbyname", 56: "getservbyport",
+        57: "gethostname",
+        101: "WSAAsyncSelect", 102: "WSAAsyncGetHostByAddr",
+        103: "WSAAsyncGetHostByName", 104: "WSAAsyncGetProtoByName",
+        105: "WSAAsyncGetProtoByNumber", 106: "WSAAsyncGetServByName",
+        107: "WSAAsyncGetServByPort", 108: "WSACancelAsyncRequest",
+        109: "WSASetBlockingHook", 110: "WSAUnhookBlockingHook",
+        111: "WSAGetLastError", 112: "WSASetLastError",
+        113: "WSACancelBlockingCall", 114: "WSAIsBlocking",
+        115: "WSAStartup", 116: "WSACleanup",
+        151: "__WSAFDIsSet",
+    },
+    "oleaut32": {
+        2: "SysAllocString", 3: "SysReAllocString",
+        4: "SysAllocStringLen", 5: "SysReAllocStringLen",
+        6: "SysFreeString", 7: "SysStringLen",
+        8: "VariantInit", 9: "VariantClear", 10: "VariantCopy",
+        11: "VariantCopyInd", 12: "VariantChangeType",
+    },
+}
+_ORDINAL_RE = re.compile(r"ord(\d+)\Z", re.I)
+
+
+def normalised_imports(info: dict) -> list[str]:
+    """``dll.func`` strings as hashed by :func:`imphash`.
+
+    Library and function names are lowercased, a trailing
+    ``.dll``/``.ocx``/``.sys`` is stripped from the library, and known
+    ws2_32/oleaut32 ordinal imports (``ord<N>`` as produced by the PE
+    parser, or a bare int) resolve to their function names; unmapped
+    ordinals stay ``ord<N>``.  Shared so other import hashes
+    (impfuzzy-style) normalise identically instead of drifting.
+    """
     parts = []
-    for imp in info.get("imports", []):
-        lib = imp.get("library", "").lower()
+    for imp in info.get("imports", []) if isinstance(info, dict) else []:
+        if not isinstance(imp, dict):
+            continue
+        lib = str(imp.get("library", "")).lower()
         for ext in (".dll", ".ocx", ".sys"):
             if lib.endswith(ext):
                 lib = lib[:-len(ext)]
-        for fn in imp.get("functions", []):
-            parts.append(f"{lib}.{fn.lower()}")
+                break
+        # Ordinal lookup keys on the bare DLL name even if a path snuck in.
+        lookup_lib = lib.replace("\\", "/").rsplit("/", 1)[-1]
+        ordinal_names = _ORDINAL_NAMES.get(lookup_lib, {})
+        for fn in imp.get("functions", []) or []:
+            if isinstance(fn, dict):  # tolerate {"name": ...}/{"ordinal": N}
+                fn = fn.get("name") or (
+                    f"ord{fn['ordinal']}" if isinstance(fn.get("ordinal"), int)
+                    else "")
+            ordinal = fn if isinstance(fn, int) and not isinstance(fn, bool) else None
+            if ordinal is None and isinstance(fn, str):
+                match = _ORDINAL_RE.match(fn.strip())
+                if match:
+                    ordinal = int(match.group(1))
+            if ordinal is not None:
+                name = ordinal_names.get(ordinal, f"ord{ordinal}")
+            elif isinstance(fn, str) and fn:
+                name = fn
+            else:
+                continue  # empty/malformed entry: nothing to hash
+            parts.append(f"{lib}.{name.lower()}")
+    return parts
+
+
+def imphash(info: dict) -> str | None:
+    """pefile-style import hash: md5 of the ``dll.func`` list.
+
+    See :func:`normalised_imports` for normalisation, including the
+    small ws2_32/oleaut32 ordinal table; not guaranteed
+    pefile-identical for ordinal imports outside that table.
+    ``None`` when there are no imported functions to hash.
+    """
+    parts = normalised_imports(info)
     if not parts:
         return None
     return hashlib.md5(",".join(parts).encode()).hexdigest()

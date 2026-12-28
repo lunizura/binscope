@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bintriage report — sample.exe</title><style>
+:root{--bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;
+--accent:#a371f7;--accent2:#3fb950;--warn:#d29922;--bad:#f85149}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);
+font:15px/1.55 -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+header{padding:28px 36px 8px}h1{margin:0;font-size:26px}h1 .scope{color:var(--accent)}
+.sub{color:var(--muted);margin-top:4px}main{padding:16px 36px 40px;max-width:1180px;margin:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:14px 0}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.card .k{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.card .v{font-size:20px;font-weight:600;margin-top:2px;word-break:break-all}
+.card .v.small{font-size:13px;font-family:ui-monospace,Consolas,monospace;font-weight:400}
+section{background:var(--panel);border:1px solid var(--border);border-radius:10px;
+padding:18px 20px;margin:16px 0}h2{margin:0 0 12px;font-size:18px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;color:var(--muted);font-weight:600;border-bottom:1px solid var(--border);padding:6px 8px}
+td{border-bottom:1px solid #21262d;padding:6px 8px;vertical-align:top}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;word-break:break-all}
+.badge{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;
+border:1px solid var(--border);margin:1px 2px}.badge.on{color:var(--accent2);border-color:var(--accent2)}
+.badge.off{color:var(--bad);border-color:var(--bad)}
+.hint{border-left:3px solid var(--warn);padding:6px 12px;margin:8px 0;background:#1c2128}
+details{margin:6px 0}summary{cursor:pointer;color:var(--accent)}
+.bar{height:8px;background:#21262d;border-radius:4px;min-width:90px}
+.bar i{display:block;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--accent2),var(--warn),var(--bad))}
+footer{color:var(--muted);text-align:center;padding:20px;font-size:13px}
+input{background:#0d1117;border:1px solid var(--border);color:var(--text);
+border-radius:6px;padding:7px 10px;width:280px;margin-bottom:10px}
+</style></head>
+<body>
+<header><h1>bin<span class="scope">scope</span> report</h1>
+<div class="sub">sample.exe · generated locally, no data left this machine</div></header>
+<main>
+<div class="grid"><div class="card"><div class="k">File</div><div class="v">sample.exe</div></div><div class="card"><div class="k">Format</div><div class="v">PE</div></div><div class="card"><div class="k">Architecture</div><div class="v">x86-64</div></div><div class="card"><div class="k">Size</div><div class="v">1,100 bytes</div></div><div class="card"><div class="k">Entropy</div><div class="v">2.42 / 8.00</div></div><div class="card"><div class="k">Strings</div><div class="v">13</div></div></div>
+<section><h2>Hashes</h2><table><tr><td>md5</td><td class='mono'>1c0112dd76ef90ed6df0a7008de8d8f9</td></tr><tr><td>sha1</td><td class='mono'>d54d67cf7a220a33367ec2148261fe6220e39879</td></tr><tr><td>sha256</td><td class='mono'>4d3c2569832a81c3a02e13042811ca855a56e6d1f28e81dc607443adbadf82dc</td></tr><tr><td>imphash</td><td class='mono'>22d9eee3c23401016e4cc1192a7c57ed</td></tr></table>
+<p style="margin-top:12px"><span class="badge on">ASLR: yes</span><span class="badge on">DEP: yes</span><span class="badge on">CFG: yes</span><span class="badge on">SEH: yes</span></p></section>
+<section><h2>Entropy</h2><svg viewBox="0 0 1040 180" width="100%" role="img" aria-label="entropy chart"><line x1="8" x2="1032" y1="128" y2="128" stroke="#21262d"/><text x="10" y="124" fill="#8b949e" font-size="10">2</text><line x1="8" x2="1032" y1="91" y2="91" stroke="#21262d"/><text x="10" y="87" fill="#8b949e" font-size="10">4</text><line x1="8" x2="1032" y1="54" y2="54" stroke="#21262d"/><text x="10" y="50" fill="#8b949e" font-size="10">6</text><line x1="8" x2="1032" y1="16" y2="16" stroke="#21262d"/><text x="10" y="12" fill="#8b949e" font-size="10">8</text><polyline fill="none" stroke="#a371f7" stroke-width="2" points="8.0,153.1 264.0,155.8 520.0,103.8 776.0,119.6 1032.0,93.5"/><text x="890" y="16" fill="#8b949e" font-size="11">entropy per window</text></svg><p>No packing/obfuscation hints.</p></section>
+<section><h2>Sections</h2><table><thead><tr><th>Name</th><th>Offset</th><th>Size</th>
+<th>Flags</th><th>Entropy</th><th></th></tr></thead><tbody><tr><td class='mono'>.text</td><td>0x200</td><td>588</td><td>rx</td><td>3.443</td><td><div class="bar"><i style="width:43%"></i></div></td></tr></tbody></table></section>
+<section><h2>Capabilities (from imports)</h2><table><tr><td>process-injection</td><td class='mono'>VirtualAllocEx, WriteProcessMemory, CreateRemoteThread</td></tr><tr><td>network</td><td class='mono'>WSAStartup, connect, send</td></tr><tr><td>anti-debug</td><td class='mono'>IsDebuggerPresent</td></tr></table></section>
+<section><h2>Imports</h2><details><summary>KERNEL32.dll (4 functions)</summary><p class='mono'>VirtualAllocEx, WriteProcessMemory, CreateRemoteThread, IsDebuggerPresent</p></details><details><summary>WS2_32.dll (3 functions)</summary><p class='mono'>WSAStartup, connect, send</p></details></section>
+
+
+
+<section><h2>PE deep dive (v0.3)</h2><table><tr><td>Machine</td><td class='mono'>x86-64</td></tr><tr><td>Subsystem</td><td class='mono'>windows-console</td></tr><tr><td>Linker version</td><td class='mono'>0.0</td></tr><tr><td>Timestamp</td><td class='mono'>2024-03-24T10:27:12+00:00</td></tr></table><p>Data directories present: import</p></section>
+<section><h2>Fuzzy hashes</h2><table><tr><td>ssdeep</td><td class='mono'>24:OnE1DWNQRb2Xp2vRWpX3f:OnE1DWNQRb2IJq</td></tr><tr><td>impfuzzy</td><td class='mono'>3:siBJJZ20dFvAaHFAEBAtJagzFi1/0yX/IN21n:tD/H6EBR/0yPL1n</td></tr><tr><td>section_hash</td><td class='mono'>a1ac1e0dfa0a3a46fe1b63fe29b2734c</td></tr></table><p class='sub'>ssdeep-format hash is compatible-ish (not verified byte-for-byte against libfuzzy); TLSH is not implemented.</p></section><section><h2>Function candidates (heuristic)</h2><p>1 candidate(s) from a prologue-pattern <em>heuristic</em> — not a disassembler; confidence is a rough ranking and size is distance to the next candidate.</p><table><thead><tr><th>Offset</th><th>Confidence</th><th>Size~</th><th>Prologue</th></tr></thead><tbody><tr><td>0x200</td><td>0.77</td><td>588</td><td>push rbp; mov rbp, rsp</td></tr></tbody></table></section>
+<section><h2>Strings (8 shown of 13)</h2>
+<input placeholder="filter strings…" oninput="filterStrings(this.value)">
+<table id="strings"><thead><tr><th>Offset</th><th>Encoding</th><th>Value</th><th>Categories</th></tr></thead>
+<tbody><tr><td>0x25b</td><td>ascii</td><td class='mono'>https://example.com/update</td><td>url</td></tr><tr><td>0x276</td><td>ascii</td><td class='mono'>C:\Games\Sample\save.dat</td><td>windows-path</td></tr><tr><td>0x3dc</td><td>ascii</td><td class='mono'>VirtualAllocEx</td><td>api:process-injection</td></tr><tr><td>0x3ee</td><td>ascii</td><td class='mono'>WriteProcessMemory</td><td>api:process-injection</td></tr><tr><td>0x404</td><td>ascii</td><td class='mono'>CreateRemoteThread</td><td>api:process-injection</td></tr><tr><td>0x41a</td><td>ascii</td><td class='mono'>IsDebuggerPresent</td><td>api:anti-debug</td></tr><tr><td>0x42e</td><td>ascii</td><td class='mono'>WSAStartup</td><td>api:network</td></tr><tr><td>0x43c</td><td>ascii</td><td class='mono'>connect</td><td>api:network</td></tr></tbody></table></section>
+</main>
+<footer>bintriage — triage any binary in seconds · zero dependencies</footer>
+<script>
+function filterStrings(q){document.querySelectorAll('#strings tbody tr').forEach(r=>{
+r.style.display=r.textContent.toLowerCase().includes(q.toLowerCase())?'':'none'})}
+</script>
+</body></html>

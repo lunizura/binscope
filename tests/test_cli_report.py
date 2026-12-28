@@ -5,8 +5,8 @@ import sys
 
 import pytest
 
-from binscope.cli import main
-from binscope.report import build_report
+from bintriage.cli import main
+from bintriage.report import build_report
 
 SRC = os.path.join(os.path.dirname(__file__), "..", "src")
 
@@ -99,7 +99,7 @@ def test_cli_report(pe_file, tmp_path, capsys):
     out = tmp_path / "report.html"
     assert main(["report", pe_file, "-o", str(out)]) == 0
     html = out.read_text()
-    assert "binscope" in html and "KERNEL32.dll" in html
+    assert "bintriage" in html and "KERNEL32.dll" in html
 
 
 def test_cli_missing_file(capsys):
@@ -116,12 +116,12 @@ def test_cli_version(capsys):
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
     assert exc.value.code == 0
-    assert "binscope" in capsys.readouterr().out
+    assert "bintriage" in capsys.readouterr().out
 
 
 def test_cli_subprocess_module(pe_file):
     env = {**os.environ, "PYTHONPATH": SRC}
-    proc = subprocess.run([sys.executable, "-m", "binscope", "info", pe_file, "--json"],
+    proc = subprocess.run([sys.executable, "-m", "bintriage", "info", pe_file, "--json"],
                           capture_output=True, text=True, env=env)
     assert proc.returncode == 0
     assert json.loads(proc.stdout)["format"] == "pe"

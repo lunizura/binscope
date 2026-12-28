@@ -13,11 +13,11 @@ import time
 
 import pytest
 
-from binscope.analysis import (categorise, entropy, entropy_windows,
+from bintriage.analysis import (categorise, entropy, entropy_windows,
                                extract_strings, hashes, hexdump)
-from binscope.cli import main
-from binscope.diff import diff_binaries, diff_bytes
-from binscope.scan import BUILTIN_SIGNATURES, scan
+from bintriage.cli import main
+from bintriage.diff import diff_binaries, diff_bytes
+from bintriage.scan import BUILTIN_SIGNATURES, scan
 
 MIB = 1024 * 1024
 
@@ -68,7 +68,7 @@ def test_scan_matches_regex_reference():
     patterns = ["4D 5A", "4D 5A ?? ?F", "?F F?", "?? ??", "00 00 00",
                 "DE AD ?? EF", "41", "? ? ?"]
     sigs = [{"name": f"s{i}", "pattern": p} for i, p in enumerate(patterns)]
-    from binscope.scan import compile_pattern
+    from bintriage.scan import compile_pattern
     for _ in range(30):
         data = bytes(rng.choice(b"\x00\x4d\x5a\xff\xde\xad\xefAB") for _ in range(4000))
         hits = scan(data, sigs)

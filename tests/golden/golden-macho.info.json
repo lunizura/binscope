@@ -1,0 +1,212 @@
+{
+  "analysis": {
+    "embedded": [],
+    "encoded_strings": [],
+    "function_count": 0,
+    "functions": [],
+    "functions_heuristic": true,
+    "functions_scanned": true,
+    "hashes": {
+      "export_hash": null,
+      "impfuzzy": null,
+      "section_hash": "e2d31db99195025a2329448fe5cc362a",
+      "ssdeep": "6:kIGl+inMUtyqtsU/8tKWKZxH:kP+iMUtyhU/8t5Kf",
+      "tlsh": null,
+      "tlsh_supported": false
+    },
+    "notes": []
+  },
+  "arch": "x86-64",
+  "bits": 64,
+  "capabilities": {},
+  "deep": {},
+  "dotnet": null,
+  "endian": "little",
+  "entropy": 2.9403,
+  "entry_point": null,
+  "exports": [],
+  "extra": {
+    "code_signature": {
+      "arch": "x86-64",
+      "architectures": [
+        {
+          "arch": "x86-64",
+          "blob_count": 0,
+          "blobs": [],
+          "der_entitlements_present": false,
+          "entitlements": null,
+          "entitlements_present": false,
+          "offset": null,
+          "present": false,
+          "size": 0,
+          "superblob": false,
+          "valid": false
+        }
+      ],
+      "blob_count": 0,
+      "blobs": [],
+      "der_entitlements_present": false,
+      "entitlements": null,
+      "entitlements_present": false,
+      "fat": false,
+      "format": "macho",
+      "offset": null,
+      "present": false,
+      "size": 0,
+      "superblob": false,
+      "valid": false
+    },
+    "load_commands": {
+      "arch": "x86-64",
+      "architectures": [
+        {
+          "arch": "x86-64",
+          "bits": 64,
+          "commands": [
+            {
+              "cmd": 25,
+              "cmdsize": 152,
+              "fileoff": 240,
+              "filesize": 21,
+              "flags": 0,
+              "index": 0,
+              "initprot": 5,
+              "maxprot": 7,
+              "name": "LC_SEGMENT_64",
+              "nsects": 1,
+              "offset": 32,
+              "req_dyld": false,
+              "sections": [
+                {
+                  "addr": 4294971136,
+                  "flags": 2147484672,
+                  "name": "__text",
+                  "offset": 240,
+                  "segment": "__TEXT",
+                  "size": 21
+                }
+              ],
+              "segment": "__TEXT",
+              "vmaddr": 4294967296,
+              "vmsize": 4096
+            },
+            {
+              "cmd": 12,
+              "cmdsize": 56,
+              "compatibility_version": "0.0.0",
+              "current_version": "0.0.0",
+              "index": 1,
+              "name": "LC_LOAD_DYLIB",
+              "offset": 184,
+              "path": "/usr/lib/libSystem.B.dylib",
+              "req_dyld": false,
+              "timestamp": 0
+            }
+          ],
+          "cpu_type": 16777223,
+          "endian": "little",
+          "filetype": 2,
+          "flags": 2097152,
+          "ncmds": 2,
+          "offset": 0,
+          "size": 261,
+          "sizeofcmds": 208
+        }
+      ],
+      "bits": 64,
+      "commands": [
+        {
+          "cmd": 25,
+          "cmdsize": 152,
+          "fileoff": 240,
+          "filesize": 21,
+          "flags": 0,
+          "index": 0,
+          "initprot": 5,
+          "maxprot": 7,
+          "name": "LC_SEGMENT_64",
+          "nsects": 1,
+          "offset": 32,
+          "req_dyld": false,
+          "sections": [
+            {
+              "addr": 4294971136,
+              "flags": 2147484672,
+              "name": "__text",
+              "offset": 240,
+              "segment": "__TEXT",
+              "size": 21
+            }
+          ],
+          "segment": "__TEXT",
+          "vmaddr": 4294967296,
+          "vmsize": 4096
+        },
+        {
+          "cmd": 12,
+          "cmdsize": 56,
+          "compatibility_version": "0.0.0",
+          "current_version": "0.0.0",
+          "index": 1,
+          "name": "LC_LOAD_DYLIB",
+          "offset": 184,
+          "path": "/usr/lib/libSystem.B.dylib",
+          "req_dyld": false,
+          "timestamp": 0
+        }
+      ],
+      "endian": "little",
+      "fat": false,
+      "filetype": 2,
+      "flags": 2097152,
+      "format": "macho"
+    }
+  },
+  "fat": false,
+  "file": "golden-macho.macho",
+  "format": "macho",
+  "format_extra": null,
+  "hashes": {
+    "md5": "0004e5608af8df7872593bfd7935b79e",
+    "sha1": "bc74ca570bb2e43727fa975a7777903304335ce3",
+    "sha256": "3723c0689df2b2933e28a4f615ccef7d2040a9387dc881819bb8eab4dd973abb"
+  },
+  "hint_details": [],
+  "hints": [],
+  "imphash": null,
+  "imports": [
+    {
+      "functions": [],
+      "library": "/usr/lib/libSystem.B.dylib"
+    }
+  ],
+  "kind": "info",
+  "limits": {
+    "max_rows": 50
+  },
+  "pie": true,
+  "schema_version": "1.0",
+  "sections": [
+    {
+      "flags": "",
+      "name": "__TEXT,__text",
+      "offset": 240,
+      "size": 21,
+      "vaddr": 4294971136
+    }
+  ],
+  "segments": [
+    {
+      "name": "__TEXT",
+      "offset": 240,
+      "size": 21
+    }
+  ],
+  "signatures_version": 1,
+  "size": 261,
+  "tool": {
+    "name": "bintriage",
+    "version": "0.4.0"
+  },
+  "type": "executable"
+}

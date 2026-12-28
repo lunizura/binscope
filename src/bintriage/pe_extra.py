@@ -1,7 +1,7 @@
 """Advanced PE parsing: resources, Rich header, TLS, delay imports, overlay.
 
 Pure functions over ``bytes``, in the same plain-dict / JSON-serialisable
-style as :mod:`binscope.formats`.  Every public function degrades
+style as :mod:`bintriage.formats`.  Every public function degrades
 gracefully on truncated or malformed input (empty result / ``None``)
 instead of raising, so callers can run them blindly on untrusted files.
 """

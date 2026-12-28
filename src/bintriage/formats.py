@@ -268,6 +268,8 @@ def parse_elf(data: bytes) -> dict:
 
     segments = []
     interpreter = None
+    has_interp = False
+    pt_dynamic = None
     gnu_stack_exec = None
     relro = False
     phdr_size = 56 if is64 else 32
@@ -281,13 +283,17 @@ def parse_elf(data: bytes) -> dict:
             ptype, poff, _va, _pa, filesz, _msz, pflags = struct.unpack_from(e + "IIIIIII", data, off)
         segments.append({"type": ptype, "offset": poff, "size": filesz, "flags": pflags})
         if ptype == 3:  # PT_INTERP
+            has_interp = True
             interpreter = _cstr(data, poff, min(512, filesz) if filesz else 512)
+        if ptype == 2 and pt_dynamic is None:  # PT_DYNAMIC
+            pt_dynamic = (poff, filesz)
         if ptype == 0x6474E551:  # PT_GNU_STACK
             gnu_stack_exec = bool(pflags & 1)
         if ptype == 0x6474E552:  # PT_GNU_RELRO
             relro = True
 
     imports, exports, libraries = [], [], []
+    dynamic_flags_1 = None
     sym_budget = 262144   # total dynsym entries scanned, all sections
     dyn_budget = 65536    # total dynamic entries scanned, all sections
     for s in sections:
@@ -333,19 +339,57 @@ def parse_elf(data: bytes) -> dict:
                 tag, val = struct.unpack_from(e + ("qQ" if is64 else "iI"), data, off)
                 if tag == 0:
                     break
+                if tag == 0x6FFFFFFB:  # DT_FLAGS_1 (DF_1_PIE lives here)
+                    dynamic_flags_1 = val
                 if tag == 1 and strtab and val < strtab["size"]:  # DT_NEEDED
                     lib = _cstr(data, strtab["offset"] + val,
                                 min(512, strtab["size"] - val))
                     if lib:
                         libraries.append(lib)
 
+    if dynamic_flags_1 is None and pt_dynamic is not None:
+        # Stripped binaries may have no .dynamic *section*; the
+        # PT_DYNAMIC segment still carries DT_FLAGS_1.  Flags only —
+        # DT_NEEDED strings would need vaddr->offset mapping via PT_LOAD.
+        dyn_off, dyn_size = pt_dynamic
+        dyn_entsize = 16 if is64 else 8
+        avail = max(0, min(dyn_size, len(data) - dyn_off)) \
+            if dyn_off < len(data) else 0
+        for i in range(min(avail // dyn_entsize, 65536)):
+            tag, val = struct.unpack_from(
+                e + ("qQ" if is64 else "iI"), data, dyn_off + i * dyn_entsize)
+            if tag == 0:
+                break
+            if tag == 0x6FFFFFFB:  # DT_FLAGS_1
+                dynamic_flags_1 = val
+                break
+
+    # PIE is a property of an *executable*, not of ET_DYN alone: shared
+    # libraries are also ET_DYN, so "etype == 3" reported every .so as
+    # pie=yes.  An ET_DYN file is a PIE executable when it names an
+    # interpreter (PT_INTERP — a shared library has none) or carries
+    # DF_1_PIE in DT_FLAGS_1 (static PIE, which has no interpreter).
+    # Entry point alone does not distinguish them (libraries may export
+    # an init entry), so it is not used.  ET_EXEC is a non-PIE
+    # executable (False); every other case — plain shared library,
+    # relocatable, core — is not a PIE question at all, reported as
+    # None ("could not determine / not applicable", which the CLI and
+    # report already omit) rather than a misleading yes/no.
+    if etype == 2:  # ET_EXEC
+        pie = False
+    elif etype == 3 and (has_interp
+                         or (dynamic_flags_1 is not None
+                             and dynamic_flags_1 & 0x08000000)):  # DF_1_PIE
+        pie = True
+    else:
+        pie = None
     canary = any("__stack_chk_fail" in n for n in imports)
     return {
         "format": "elf", "arch": MACHINE_ELF.get(machine, machine),
         "bits": 64 if is64 else 32, "endian": endian,
         "type": {1: "relocatable", 2: "executable", 3: "shared-object", 4: "core"}.get(etype, etype),
         "entry_point": entry, "interpreter": interpreter,
-        "mitigations": {"pie": etype == 3, "nx": (not gnu_stack_exec) if gnu_stack_exec is not None else None,
+        "mitigations": {"pie": pie, "nx": (not gnu_stack_exec) if gnu_stack_exec is not None else None,
                         "relro": relro, "canary": canary},
         "sections": [{k: v for k, v in s.items() if k not in ("link", "entsize")} for s in sections],
         "segments": segments, "libraries": libraries,

@@ -1,0 +1,139 @@
+{
+  "analysis": {
+    "embedded": [],
+    "encoded_strings": [],
+    "function_count": 0,
+    "functions": [],
+    "functions_heuristic": true,
+    "functions_scanned": false,
+    "hashes": {
+      "export_hash": null,
+      "impfuzzy": null,
+      "section_hash": null,
+      "ssdeep": "3:JIslQY2nHqietoIiskGTn:UKiyoIcGTn",
+      "tlsh": null,
+      "tlsh_supported": false
+    },
+    "notes": []
+  },
+  "capabilities": {},
+  "deep": {},
+  "dotnet": null,
+  "entropy": 4.0514,
+  "exports": [],
+  "extra": {},
+  "file": "golden-wasm.wasm",
+  "format": "wasm",
+  "format_extra": {
+    "code_body_sizes": [
+      7
+    ],
+    "counts": {
+      "code_bodies": 1,
+      "data_segments": 0,
+      "elements": 0,
+      "exports": 1,
+      "functions": 1,
+      "globals": 0,
+      "imports": 1,
+      "memories": 0,
+      "tables": 0,
+      "types": 2
+    },
+    "custom_sections": [],
+    "exports": [
+      {
+        "index": 1,
+        "kind": "function",
+        "name": "main"
+      }
+    ],
+    "format": "wasm",
+    "function_type_indices": [
+      0
+    ],
+    "imports": [
+      {
+        "kind": "function",
+        "module": "env",
+        "name": "log",
+        "type_index": 1
+      }
+    ],
+    "sections": [
+      {
+        "count": 2,
+        "id": 1,
+        "name": "type",
+        "offset": 10,
+        "size": 10
+      },
+      {
+        "count": 1,
+        "id": 2,
+        "name": "import",
+        "offset": 22,
+        "size": 11
+      },
+      {
+        "count": 1,
+        "id": 3,
+        "name": "function",
+        "offset": 35,
+        "size": 2
+      },
+      {
+        "count": 1,
+        "id": 7,
+        "name": "export",
+        "offset": 39,
+        "size": 8
+      },
+      {
+        "count": 1,
+        "id": 10,
+        "name": "code",
+        "offset": 49,
+        "size": 9
+      }
+    ],
+    "size": 58,
+    "types": [
+      {
+        "params": [
+          "i32",
+          "i32"
+        ],
+        "results": [
+          "i32"
+        ]
+      },
+      {
+        "params": [],
+        "results": []
+      }
+    ],
+    "version": 1
+  },
+  "hashes": {
+    "md5": "d4361b651850ed2a2cffbeb578a657b9",
+    "sha1": "561d22c534527dc678e132aa64f67828926a9826",
+    "sha256": "a465b37f3c6a821a0681ffb5454346e2c2b0e38b7ca250cf0b97c0c955dc1cd6"
+  },
+  "hint_details": [],
+  "hints": [],
+  "imphash": null,
+  "imports": [],
+  "kind": "info",
+  "limits": {
+    "max_rows": 50
+  },
+  "schema_version": "1.0",
+  "sections": [],
+  "signatures_version": 1,
+  "size": 58,
+  "tool": {
+    "name": "bintriage",
+    "version": "0.4.0"
+  }
+}

@@ -1,6 +1,6 @@
-# Contributing to binscope
+# Contributing to bintriage
 
-Thanks for helping! Ground rules that keep binscope binscope:
+Thanks for helping! Ground rules that keep bintriage bintriage:
 
 1. **Zero runtime dependencies.** Standard library only. If a feature needs a
    package, it belongs in a plugin/fork, not core.
@@ -15,12 +15,12 @@ Thanks for helping! Ground rules that keep binscope binscope:
 ## Dev setup
 
 ```bash
-git clone https://github.com/lunizura/binscope
-cd binscope
+git clone https://github.com/lunizura/bintriage
+cd bintriage
 pip install -e . pytest
 python -m pytest -q
 python examples/make_samples.py /tmp/samples
-binscope info /tmp/samples/sample.exe
+bintriage info /tmp/samples/sample.exe
 ```
 
 ## Good first issues

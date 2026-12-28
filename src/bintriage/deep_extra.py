@@ -1,4 +1,4 @@
-"""Deep-dive PE / ELF details beyond :mod:`binscope.formats`.
+"""Deep-dive PE / ELF details beyond :mod:`bintriage.formats`.
 
 Two entry points, both pure functions over ``bytes`` returning plain
 JSON-serialisable dicts in the house style:
@@ -28,7 +28,7 @@ counted, not decoded.
 
 PE optional-header layout: this module parses the standard layout
 (data directories at optional-header offset 112 for PE32+ / 96 for
-PE32).  Older binscope synthetic samples (``examples/make_samples.py``
+PE32).  Older bintriage synthetic samples (``examples/make_samples.py``
 and the builders in ``tests/test_pe_extra.py``) write subsystem/DLL
 characteristics where NumberOfRvaAndSizes belongs and shift the
 directories by 4 bytes; that "legacy-shifted" layout is detected
@@ -206,7 +206,7 @@ def _pe_context(data: bytes) -> dict | None:
             return 0
 
         # Standard layout: NumberOfRvaAndSizes at 108 (PE32+) / 92 (PE32),
-        # directories right after.  Legacy binscope samples put
+        # directories right after.  Legacy bintriage samples put
         # subsystem|dll_chars<<16 there and NumberOfRvaAndSizes where the
         # first directory belongs (see module docstring).
         dirs_rel = 112 if is64 else 96

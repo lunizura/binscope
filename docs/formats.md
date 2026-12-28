@@ -68,7 +68,7 @@ Not yet: symbol table detail, chained fixups, CMS validation.
 - Class/superclass/interfaces, Java version from major/minor
 - Constant-pool summary, fields/methods (name, descriptor, flags,
   attributes). Note: `.class` shares the `CAFEBABE` magic with fat
-  Mach-O; binscope disambiguates via the version fields.
+  Mach-O; bintriage disambiguates via the version fields.
 
 ## Android DEX
 
@@ -89,5 +89,5 @@ Not yet: symbol table detail, chained fixups, CMS validation.
 
 Anything else still gets: hashes (incl. ssdeep), overall/window entropy,
 categorised + encoded strings, signature scanning, carving, struct
-overlays, diffing and HTML reports. That makes binscope useful on save
+overlays, diffing and HTML reports. That makes bintriage useful on save
 files, firmware blobs and proprietary game data too.

@@ -8,7 +8,7 @@ import zipfile
 
 import pytest
 
-from binscope.analysis_v3 import (
+from bintriage.analysis_v3 import (
     TLSH_SUPPORTED, analysis_v3_summary, carve_embedded,
     decode_string_blobs, export_hash, extract_carved, find_encoded_strings,
     find_functions, find_functions_in_info, fuzzy_compare, fuzzy_diff,
@@ -127,7 +127,7 @@ def test_sections_no_executable_scans_nothing():
 
 
 def test_find_functions_in_info(pe_bytes):
-    from binscope.formats import parse
+    from bintriage.formats import parse
     funcs = find_functions_in_info(pe_bytes, parse(pe_bytes))
     assert funcs and funcs[0]["offset"] == 0x200
 
@@ -489,7 +489,7 @@ def test_fuzzy_diff_heuristic_labelled():
 # ------------------------------------------------------------------ bundle
 
 def test_analysis_v3_summary(pe_bytes):
-    from binscope.formats import parse
+    from bintriage.formats import parse
     summary = analysis_v3_summary(pe_bytes, parse(pe_bytes))
     assert summary["function_count"] >= 1
     assert summary["functions_heuristic"] is True

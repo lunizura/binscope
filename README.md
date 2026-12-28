@@ -1,16 +1,21 @@
-# binscope 🔭
+# bintriage 🔭
 
 **Triage any binary in seconds** — PE / ELF / Mach-O / WebAssembly / Java /
 DEX / .NET / archive parsing, entropy, strings, diffing, signature
 scanning, carving, fuzzy hashing, struct overlays, and beautiful HTML
 reports. **Zero dependencies.** Pure Python 3.10+ standard library.
 
-[![CI](https://github.com/lunizura/binscope/actions/workflows/ci.yml/badge.svg)](https://github.com/lunizura/binscope/actions/workflows/ci.yml)
+[![CI](https://github.com/lunizura/bintriage/actions/workflows/ci.yml/badge.svg)](https://github.com/lunizura/bintriage/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/lunizura/bintriage/blob/main/LICENSE)
+[![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](https://github.com/lunizura/bintriage/blob/main/pyproject.toml)
 
-![binscope HTML report](docs/assets/report.png)
+![bintriage HTML report](https://raw.githubusercontent.com/lunizura/bintriage/main/docs/assets/report.png)
+
+Formerly **binscope**; renamed 2026-12-28 to avoid confusion with
+Microsoft BinScope/BinSkim. The `binscope` command remains as a
+deprecated alias; legacy `.binscope.json` / `BINSCOPE_*` config still
+loads. Not affiliated with Microsoft.
 
 Built for reverse engineers and game modders who want the first five minutes
 of analysis — *what is this file, is it packed, what does it import, what
@@ -75,49 +80,64 @@ changed in this patch?* — without installing a 200 MB toolchain.
   strings. Share it anywhere.
 - **Agent skills included**: `skills/` ships SKILL.md playbooks
   (binary-triage, patch-diff, signature-hunt) so AI coding agents can
-  drive binscope correctly.
+  drive bintriage correctly.
 - **`--json` everywhere**, colourised terminal output, `--quiet`/`--verbose`,
   a config file for defaults/limits, shell completions, a man page, and
   sensible exit codes. Large files are memory-mapped where possible.
 
+## One format, one job, proof
+
+bintriage's contract is the **versioned JSON report**: `bintriage info --json`
+emits `schema_version: "1.0"`, specified in
+[docs/report-spec.md](https://github.com/lunizura/bintriage/blob/main/docs/report-spec.md)
+with a machine-readable
+[JSON Schema](https://github.com/lunizura/bintriage/blob/main/docs/schema/bintriage-report-v1.schema.json).
+A deterministic [golden corpus](https://github.com/lunizura/bintriage/blob/main/docs/golden-corpus.md)
+of synthetic PE/ELF/Mach-O/WASM samples pins the exact expected output in
+tests, signatures are [editable data files](https://github.com/lunizura/bintriage/blob/main/docs/signatures.md),
+CI triage is a ready-made
+[GitHub Action](https://github.com/lunizura/bintriage/blob/main/docs/ci-triage.md),
+and there is a [static demo](https://github.com/lunizura/bintriage/blob/main/docs/demo.html)
+with a generated sample report.
+
 ## Quickstart
 
 ```bash
-pip install git+https://github.com/lunizura/binscope   # or: pipx install .
-binscope info game.exe
-binscope report game.exe            # -> game-binscope.html
-binscope strings game.dll --category url
-binscope diff old.dll new.dll --html diff.html   # what did the patch change?
-binscope scan game.exe -p "55 48 89 E5 ?? ??"
-binscope yara rules.yar game.exe     # YARA-lite subset
-binscope carve firmware.bin          # embedded files, listing only
-binscope fuzzy old.exe new.exe       # ssdeep similarity 0-100
-binscope functions game.exe          # heuristic function candidates
-binscope archive bundle.zip          # list members, extract nothing
-binscope xor packed.bin              # find single-byte XOR key
-binscope struct save.dat examples/save-header.json
-binscope completions bash            # or zsh / fish
-binscope man | man -l -              # generated man page
+pip install git+https://github.com/lunizura/bintriage   # or: pipx install .
+bintriage info game.exe
+bintriage report game.exe            # -> game-bintriage.html
+bintriage strings game.dll --category url
+bintriage diff old.dll new.dll --html diff.html   # what did the patch change?
+bintriage scan game.exe -p "55 48 89 E5 ?? ??"
+bintriage yara rules.yar game.exe     # YARA-lite subset
+bintriage carve firmware.bin          # embedded files, listing only
+bintriage fuzzy old.exe new.exe       # ssdeep similarity 0-100
+bintriage functions game.exe          # heuristic function candidates
+bintriage archive bundle.zip          # list members, extract nothing
+bintriage xor packed.bin              # find single-byte XOR key
+bintriage struct save.dat examples/save-header.json
+bintriage completions bash            # or zsh / fish
+bintriage man | man -l -              # generated man page
 ```
 
 No install? It runs straight from a checkout:
 
 ```bash
-PYTHONPATH=src python3 -m binscope info /usr/bin/python3
+PYTHONPATH=src python3 -m bintriage info /usr/bin/python3
 ```
 
 Try it on the synthetic samples (generated, no real binaries needed):
 
 ```bash
 python3 examples/make_samples.py /tmp/samples
-binscope info /tmp/samples/sample.exe
+bintriage info /tmp/samples/sample.exe
 ```
 
 ## Example output
 
 ```text
-$ binscope info sample.exe
-binscope sample.exe
+$ bintriage info sample.exe
+bintriage sample.exe
   format      PE  arch=x86-64  bits=64  size=1,100  entropy=2.42
   mitigations aslr=yes  dep=yes  cfg=yes  seh=yes
   sections
@@ -132,62 +152,61 @@ binscope sample.exe
   ssdeep      24:OnE1DWNQRb2Xp2vRWpX3f:OnE1DWNQRb2IJq
   impfuzzy    3:siBJJZ20dFvAaHFAEBAtJagzFi1/0yX/IN21n:tD/H6EBR/0yPL1n
   functions   1 candidate(s) (prologue heuristic, not a disassembler)
-  hint only 7 imported functions — typical of packed binaries
   sha256      4d3c2569832a81c3a02e13042811ca855a56e6d1f28e81dc607443adbadf82dc
 ```
 
-![binscope info in terminal](docs/assets/terminal.png)
+![bintriage info in terminal](https://raw.githubusercontent.com/lunizura/bintriage/main/docs/assets/terminal.png)
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `binscope info FILE` | format, sections, imports, mitigations, deep dive, fuzzy hashes, hints |
-| `binscope strings FILE [-n N] [--category CAT] [--lang] [--encoded]` | categorised ASCII/UTF-16LE strings; decoded base64/hex blobs |
-| `binscope entropy FILE [--window N] [--csv]` | sliding-window entropy chart / CSV series |
-| `binscope diff A B [--html out.html]` | similarity, changed regions, section/string/import diff, HTML report |
-| `binscope scan FILE... [-p PATTERN] [-s sigs.json]` | hex signature scanning |
-| `binscope yara RULES FILE...` | YARA-lite rule matching (documented subset) |
-| `binscope xor FILE` | ranked single-byte XOR keys |
-| `binscope struct FILE def.json [--offset 0x..]` | parse a struct overlay |
-| `binscope report FILE [-o out.html]` | self-contained HTML report |
-| `binscope hash FILE` | md5/sha1/sha256 + imphash/impfuzzy/ssdeep |
-| `binscope hexdump FILE [--offset] [--length]` | hex dump a region |
-| `binscope carve FILE [--types pe,elf,zip,...]` | list embedded files (listing only) |
-| `binscope fuzzy FILE [FILE2] [--diff]` | ssdeep hash; compare two files |
-| `binscope functions FILE [--arch x64\|x86]` | heuristic function candidates |
-| `binscope archive FILE` | list archive members (nothing extracted) |
-| `binscope completions {bash,zsh,fish}` | shell completion script |
-| `binscope man` | man page (roff) |
+| `bintriage info FILE` | format, sections, imports, mitigations, deep dive, fuzzy hashes, hints |
+| `bintriage strings FILE [-n N] [--category CAT] [--lang] [--encoded]` | categorised ASCII/UTF-16LE strings; decoded base64/hex blobs |
+| `bintriage entropy FILE [--window N] [--csv]` | sliding-window entropy chart / CSV series |
+| `bintriage diff A B [--html out.html]` | similarity, changed regions, section/string/import diff, HTML report |
+| `bintriage scan FILE... [-p PATTERN] [-s sigs.json]` | hex signature scanning |
+| `bintriage yara RULES FILE...` | YARA-lite rule matching (documented subset) |
+| `bintriage xor FILE` | ranked single-byte XOR keys |
+| `bintriage struct FILE def.json [--offset 0x..]` | parse a struct overlay |
+| `bintriage report FILE [-o out.html]` | self-contained HTML report |
+| `bintriage hash FILE` | md5/sha1/sha256 + imphash/impfuzzy/ssdeep |
+| `bintriage hexdump FILE [--offset] [--length]` | hex dump a region |
+| `bintriage carve FILE [--types pe,elf,zip,...]` | list embedded files (listing only) |
+| `bintriage fuzzy FILE [FILE2] [--diff]` | ssdeep hash; compare two files |
+| `bintriage functions FILE [--arch x64\|x86]` | heuristic function candidates |
+| `bintriage archive FILE` | list archive members (nothing extracted) |
+| `bintriage completions {bash,zsh,fish}` | shell completion script |
+| `bintriage man` | man page (roff) |
 
 Every command accepts `--json`; global `--no-color`, `--quiet`,
 `--verbose` and `--config PATH` work before or after the subcommand.
 `diff` exits `1` when files differ, `scan`/`yara` when nothing matches,
 `carve`/`functions` when nothing is found — so they compose in scripts
 and CI. Defaults and summary work/row limits can live in
-`./.binscope.json` or `~/.config/binscope/config.json`
-(see [usage guide](docs/usage.md#configuration)).
+`./.bintriage.json` or `~/.config/bintriage/config.json`
+(see [usage guide](https://github.com/lunizura/bintriage/blob/main/docs/usage.md#configuration)).
 
 ## How is this different from pefile / LIEF / rabin2?
 
 Honestly: those are deeper. pefile parses PE far more completely, LIEF can
-*modify* binaries, rabin2 (radare2) is a full RE framework. binscope is the
+*modify* binaries, rabin2 (radare2) is a full RE framework. bintriage is the
 opposite trade-off — **zero dependencies, one command, instant triage**,
 cross-format (PE+ELF+Mach-O+WASM+Java+DEX+.NET+archives in one tool), with
 diffing, signature scanning, carving, fuzzy hashing, struct overlays and
 shareable HTML reports built in. If you need to patch imports or
 disassemble, reach for LIEF/radare2/Ghidra; if you need to know what a
-file *is* in five seconds on any machine with Python, that's binscope.
+file *is* in five seconds on any machine with Python, that's bintriage.
 
 ## Library use
 
 ```python
-import binscope
-info = binscope.parse(open("game.exe", "rb").read())
+import bintriage
+info = bintriage.parse(open("game.exe", "rb").read())
 print(info["format"], info["arch"], [s["name"] for s in info["sections"]])
-print(binscope.capabilities(info))
-print(binscope.ssdeep_hash(open("game.exe", "rb").read()))
-print(binscope.parse_wasm(open("mod.wasm", "rb").read())["counts"])
+print(bintriage.capabilities(info))
+print(bintriage.ssdeep_hash(open("game.exe", "rb").read()))
+print(bintriage.parse_wasm(open("mod.wasm", "rb").read())["counts"])
 ```
 
 ## Agent skills
@@ -195,20 +214,20 @@ print(binscope.parse_wasm(open("mod.wasm", "rb").read())["counts"])
 `skills/binary-triage`, `skills/patch-diff` and `skills/signature-hunt`
 contain SKILL.md playbooks for AI coding agents (Claude Code, Codex, etc.).
 Point your agent at them and it will triage binaries, diff patches and hunt
-signatures using binscope's JSON output instead of guessing.
+signatures using bintriage's JSON output instead of guessing.
 
 ## Roadmap
 
-- [ ] `binscope watch` — re-diff a file when a game updates
+- [ ] `bintriage watch` — re-diff a file when a game updates
 - [ ] DWARF / PDB symbol detail
 - [ ] xz/7z/rar member listing (currently magic detection only)
 - [ ] Verify ssdeep output byte-for-byte against libfuzzy
 
 ## Docs
 
-- [Usage guide](docs/usage.md) · [Format coverage](docs/formats.md) ·
-  [Signatures](docs/signatures.md) · [Changelog](CHANGELOG.md) ·
-  [Audit notes](AUDIT.md) · [Benchmarks](BENCHMARKS.md)
+- [Usage guide](https://github.com/lunizura/bintriage/blob/main/docs/usage.md) · [Format coverage](https://github.com/lunizura/bintriage/blob/main/docs/formats.md) ·
+  [Signatures](https://github.com/lunizura/bintriage/blob/main/docs/signatures.md) · [Report spec](https://github.com/lunizura/bintriage/blob/main/docs/report-spec.md) · [Golden corpus](https://github.com/lunizura/bintriage/blob/main/docs/golden-corpus.md) · [CI triage Action](https://github.com/lunizura/bintriage/blob/main/docs/ci-triage.md) · [Demo](https://github.com/lunizura/bintriage/blob/main/docs/demo.html) · [Changelog](https://github.com/lunizura/bintriage/blob/main/CHANGELOG.md) ·
+  [Audit notes](https://github.com/lunizura/bintriage/blob/main/AUDIT.md) · [Benchmarks](https://github.com/lunizura/bintriage/blob/main/BENCHMARKS.md)
 
 ## Related tools by lunizura
 
@@ -216,7 +235,7 @@ Part of a small ecosystem of free, open-source tools — if this one helped, the
 
 | Tool | What it does | Demo |
 | :--- | :--- | :---: |
-| **binscope** | Zero-dependency binary triage: PE/ELF/Mach-O/Wasm/DEX parsing, entropy, strings, diffing, YARA-lite, HTML reports | — |
+| **bintriage** | Zero-dependency binary triage: PE/ELF/Mach-O/Wasm/DEX parsing, entropy, strings, diffing, YARA-lite, HTML reports | — |
 | [patchradar](https://github.com/lunizura/patchradar) | Semantic PE/ELF patch differ for spotting silent security fixes between builds | [Live](https://lunizura.github.io/patchradar/) |
 | [sigforge](https://github.com/lunizura/sigforge) | Synthesises x86-64 AOB signatures that survive recompiles, with generated C++20 scanners | [Live](https://lunizura.github.io/sigforge/) |
 | [structforge](https://github.com/lunizura/structforge) | Recovers C++ class/struct layouts from RTTI, vtables and heap dumps | [Live](https://lunizura.github.io/structforge/) |
@@ -229,5 +248,5 @@ Also by lunizura: [stardew-save-studio](https://github.com/lunizura/stardew-save
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Built by
+MIT — see [LICENSE](https://github.com/lunizura/bintriage/blob/main/LICENSE). Built by
 [@lunizura](https://github.com/lunizura) (UNS Informatika).

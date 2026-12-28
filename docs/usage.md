@@ -1,13 +1,13 @@
-# binscope usage guide
+# bintriage usage guide
 
 ## Install
 
 ```bash
-pip install git+https://github.com/lunizura/binscope
+pip install git+https://github.com/lunizura/bintriage
 # or from a checkout:
 pip install .
 # or no install at all:
-PYTHONPATH=src python3 -m binscope --help
+PYTHONPATH=src python3 -m bintriage --help
 ```
 
 Requires Python 3.10+. No runtime dependencies, ever — that is the point.
@@ -15,11 +15,11 @@ Requires Python 3.10+. No runtime dependencies, ever — that is the point.
 ## Triage workflow
 
 ```bash
-binscope info suspicious.dll          # format, sections, imports, hints
-binscope strings suspicious.dll --category url
-binscope strings suspicious.dll --category api
-binscope entropy suspicious.dll       # packed regions jump out
-binscope report suspicious.dll        # shareable HTML
+bintriage info suspicious.dll          # format, sections, imports, hints
+bintriage strings suspicious.dll --category url
+bintriage strings suspicious.dll --category api
+bintriage entropy suspicious.dll       # packed regions jump out
+bintriage report suspicious.dll        # shareable HTML
 ```
 
 `info --json` gives the full structure for scripts/agents: sections with
@@ -38,11 +38,11 @@ always do the full work. Raise the caps in the config file (below).
 ## Patch diffing (game updates)
 
 ```bash
-binscope diff GameAssembly_old.dll GameAssembly_new.dll
-binscope diff old.exe new.exe --json | jq .sections
-binscope diff old.exe new.exe --html diff.html   # shareable HTML diff
-binscope fuzzy old.exe new.exe                   # ssdeep similarity 0-100
-binscope fuzzy old.exe new.exe --diff            # + heuristic function diff
+bintriage diff GameAssembly_old.dll GameAssembly_new.dll
+bintriage diff old.exe new.exe --json | jq .sections
+bintriage diff old.exe new.exe --html diff.html   # shareable HTML diff
+bintriage fuzzy old.exe new.exe                   # ssdeep similarity 0-100
+bintriage fuzzy old.exe new.exe --diff            # + heuristic function diff
 ```
 
 Exit code is `0` when identical, `1` when different — handy in CI to detect
@@ -51,9 +51,9 @@ whether an update actually touched the binary you mod.
 ## Signature scanning
 
 ```bash
-binscope scan game.exe                          # built-in signature set
-binscope scan game.exe -p "48 8B ?? ?? ?? ?? E8"  # ad-hoc pattern
-binscope scan *.dll -s examples/signatures.json
+bintriage scan game.exe                          # built-in signature set
+bintriage scan game.exe -p "48 8B ?? ?? ?? ?? E8"  # ad-hoc pattern
+bintriage scan *.dll -s examples/signatures.json
 ```
 
 Patterns are space-separated hex bytes; `??` matches any byte, `?F`/`F?`
@@ -72,7 +72,7 @@ Define the layout once, parse anywhere:
 ```
 
 ```bash
-binscope struct save.dat save-header.json --offset 0x0
+bintriage struct save.dat save-header.json --offset 0x0
 ```
 
 Types: `u8 u16 u32 u64 i8 i16 i32 i64 f32 f64`, `char[N]`, `bytes[N]`, and
@@ -80,7 +80,7 @@ any scalar array `f32[3]`. Endian: `little` (default) or `big`.
 
 ## Reports
 
-`binscope report FILE` writes one HTML file with everything inline — no
+`bintriage report FILE` writes one HTML file with everything inline — no
 external requests, safe to open offline or attach to an issue. Strings are
 filterable in-page. Interesting (categorised) strings are shown first.
 
@@ -93,7 +93,7 @@ filterable in-page. Interesting (categorised) strings are shown first.
 
 ## Deep dive (v0.2)
 
-`binscope info` now includes format deep-dive data — PE resources/manifest/
+`bintriage info` now includes format deep-dive data — PE resources/manifest/
 version info, Rich header, TLS callbacks, delay imports and overlay; ELF
 symbols, relocations, build-id and GNU property; Mach-O load commands and
 code signature/entitlements. In `--json` it lives under the `extra` key.
@@ -102,7 +102,7 @@ The HTML report renders the same sections.
 ## YARA-lite
 
 ```bash
-binscope yara rules.yar game.exe other.dll   # exit 0 if any rule matches
+bintriage yara rules.yar game.exe other.dll   # exit 0 if any rule matches
 ```
 
 Supported subset: text strings (`ascii`/`wide`/`nocase`), hex strings with
@@ -117,21 +117,21 @@ construct — use real YARA for those rules.
 ## XOR + entropy export + string language
 
 ```bash
-binscope xor packed.bin                 # ranked single-byte XOR keys
-binscope entropy game.exe --csv > entropy.csv
-binscope strings game.exe --lang        # script/language heuristic labels
+bintriage xor packed.bin                 # ranked single-byte XOR keys
+bintriage entropy game.exe --csv > entropy.csv
+bintriage strings game.exe --lang        # script/language heuristic labels
 ```
 
 ## New formats, carving, archives (v0.3)
 
 ```bash
-binscope info mod.wasm            # sections, imports, exports, counts
-binscope info Main.class          # class, superclass, fields/methods
-binscope info classes.dex         # DEX counts + string sample
-binscope info app.exe             # .NET badge + CLR/metadata detail
-binscope archive bundle.zip       # list members (zip/tar/gzip)
-binscope carve firmware.bin       # embedded PE/ELF/ZIP/gzip/PNG/PDF
-binscope carve blob.bin --types zip,png --json
+bintriage info mod.wasm            # sections, imports, exports, counts
+bintriage info Main.class          # class, superclass, fields/methods
+bintriage info classes.dex         # DEX counts + string sample
+bintriage info app.exe             # .NET badge + CLR/metadata detail
+bintriage archive bundle.zip       # list members (zip/tar/gzip)
+bintriage carve firmware.bin       # embedded PE/ELF/ZIP/gzip/PNG/PDF
+bintriage carve blob.bin --types zip,png --json
 ```
 
 Archives are **listed only** — nothing is extracted or decompressed
@@ -143,10 +143,10 @@ minimal structure and lists candidates; it never writes to disk.
 ## Fuzzy hashing + function heuristic (v0.3)
 
 ```bash
-binscope fuzzy game.exe                 # ssdeep + impfuzzy + hashes
-binscope fuzzy old.exe new.exe          # similarity 0-100
-binscope functions game.exe             # heuristic function candidates
-binscope strings game.exe --encoded     # base64/hex blobs, decoded
+bintriage fuzzy game.exe                 # ssdeep + impfuzzy + hashes
+bintriage fuzzy old.exe new.exe          # similarity 0-100
+bintriage functions game.exe             # heuristic function candidates
+bintriage strings game.exe --encoded     # base64/hex blobs, decoded
 ```
 
 Honesty labels: the ssdeep-format hash is *compatible-ish* (same
@@ -157,9 +157,9 @@ distance to the next candidate.
 
 ## Configuration
 
-First file found wins: `--config PATH`, `$BINSCOPE_CONFIG`,
-`./.binscope.json`, then `$XDG_CONFIG_HOME/binscope/config.json`
-(default `~/.config/binscope/config.json`). `$BINSCOPE_NO_CONFIG=1`
+First file found wins: `--config PATH`, `$BINTRIAGE_CONFIG`,
+`./.bintriage.json`, then `$XDG_CONFIG_HOME/bintriage/config.json`
+(default `~/.config/bintriage/config.json`). `$BINTRIAGE_NO_CONFIG=1`
 disables discovery (an explicit `--config` still loads). All keys are
 optional; command-line flags override the file:
 
@@ -179,8 +179,8 @@ code still reports the result), `--verbose` (diagnostics to stderr) and
 ## Shell completions + man page
 
 ```bash
-binscope completions bash > ~/.local/share/bash-completion/completions/binscope
-binscope completions zsh  > "${fpath[1]}/_binscope"
-binscope completions fish > ~/.config/fish/completions/binscope.fish
-binscope man | man -l -
+bintriage completions bash > ~/.local/share/bash-completion/completions/bintriage
+bintriage completions zsh  > "${fpath[1]}/_bintriage"
+bintriage completions fish > ~/.config/fish/completions/bintriage.fish
+bintriage man | man -l -
 ```

@@ -1,6 +1,6 @@
 import struct
 
-from binscope.formats import detect, parse, parse_elf, parse_macho, parse_pe
+from bintriage.formats import detect, parse, parse_elf, parse_macho, parse_pe
 
 
 def test_detect_pe(pe_bytes):
@@ -109,7 +109,7 @@ def test_elf_32bit_header():
                                52, 32, 0, 40, 0, 0)
     info = parse_elf(data)
     assert info["bits"] == 32 and info["arch"] == "x86" and info["type"] == "shared-object"
-    assert info["mitigations"]["pie"] is True
+    assert info["mitigations"]["pie"] is None  # ET_DYN, no interp: .so, not PIE
 
 
 def test_elf_big_endian_header():

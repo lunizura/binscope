@@ -1,7 +1,7 @@
-"""Synthetic-PE tests for binscope.pe_extra (no real binaries)."""
+"""Synthetic-PE tests for bintriage.pe_extra (no real binaries)."""
 import struct
 
-from binscope.pe_extra import (
+from bintriage.pe_extra import (
     parse_delay_imports,
     parse_pe_resources,
     parse_rich_header,

@@ -1,0 +1,365 @@
+{
+  "analysis": {
+    "embedded": [],
+    "encoded_strings": [],
+    "function_count": 1,
+    "functions": [
+      {
+        "arch": "x64",
+        "confidence": 0.77,
+        "heuristic": true,
+        "offset": 512,
+        "pattern": "push rbp; mov rbp, rsp",
+        "prologue_length": 4,
+        "size_estimate": 588
+      }
+    ],
+    "functions_heuristic": true,
+    "functions_scanned": true,
+    "hashes": {
+      "export_hash": null,
+      "impfuzzy": "3:siBJJZ20dFvAaHFAEBAtJagzFi1/0yX/IN21n:tD/H6EBR/0yPL1n",
+      "section_hash": "1c40358d4f12989aaa8a2e7ac92f6fc8",
+      "ssdeep": "24:OnE1uNQRbiXp2vRWpX3f:OnE1uNQRbiIJq",
+      "tlsh": null,
+      "tlsh_supported": false
+    },
+    "notes": []
+  },
+  "arch": "x86-64",
+  "bits": 64,
+  "capabilities": {
+    "anti-debug": [
+      "IsDebuggerPresent"
+    ],
+    "network": [
+      "WSAStartup",
+      "connect",
+      "send"
+    ],
+    "process-injection": [
+      "VirtualAllocEx",
+      "WriteProcessMemory",
+      "CreateRemoteThread"
+    ]
+  },
+  "deep": {
+    "arch": "x86-64",
+    "authenticode": {
+      "certificate_count": 0,
+      "certificates": [],
+      "chain_validation": "not performed (inventory only)",
+      "malformed_entries": 0,
+      "note": "presence of a certificate table does not prove a valid Authenticode signature",
+      "offset": null,
+      "pkcs7_present": false,
+      "present": false,
+      "signed": false,
+      "size": 0,
+      "trailing_bytes": 0,
+      "truncated": false
+    },
+    "bits": 64,
+    "bound_imports": {
+      "count": 0,
+      "modules": [],
+      "present": false,
+      "truncated": false
+    },
+    "debug": {
+      "age": null,
+      "count": 0,
+      "entries": [],
+      "guid": null,
+      "pdb_path": null,
+      "present": false,
+      "truncated": false
+    },
+    "directories": [
+      {
+        "index": 0,
+        "name": "export",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 1,
+        "name": "import",
+        "present": true,
+        "rva": 4352,
+        "size": 60
+      },
+      {
+        "index": 2,
+        "name": "resource",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 3,
+        "name": "exception",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "address_is_file_offset": true,
+        "index": 4,
+        "name": "certificate",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 5,
+        "name": "relocation",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 6,
+        "name": "debug",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 7,
+        "name": "architecture",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 8,
+        "name": "global_ptr",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 9,
+        "name": "tls",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 10,
+        "name": "load_config",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 11,
+        "name": "bound_import",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 12,
+        "name": "iat",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 13,
+        "name": "delay_import",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 14,
+        "name": "clr",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      },
+      {
+        "index": 15,
+        "name": "reserved",
+        "present": false,
+        "rva": 0,
+        "size": 0
+      }
+    ],
+    "endian": "little",
+    "exception": {
+      "count": 0,
+      "entry_size": 12,
+      "invalid_count": 0,
+      "max_end_rva": null,
+      "min_begin_rva": null,
+      "present": false,
+      "samples": [],
+      "scanned": 0,
+      "sorted_by_begin": true,
+      "total_covered_bytes": 0,
+      "truncated": false,
+      "valid_count": 0
+    },
+    "format": "pe",
+    "header": {
+      "base_of_code": 0,
+      "bits": 64,
+      "characteristic_flags": [
+        "EXECUTABLE_IMAGE",
+        "LARGE_ADDRESS_AWARE"
+      ],
+      "characteristics": 34,
+      "checksum": 0,
+      "dll_characteristics": {
+        "app_container": false,
+        "dynamic_base": true,
+        "flags": [
+          "HIGH_ENTROPY_VA",
+          "DYNAMIC_BASE",
+          "NX_COMPAT",
+          "GUARD_CF"
+        ],
+        "force_integrity": false,
+        "guard_cf": true,
+        "high_entropy_va": true,
+        "no_bind": false,
+        "no_isolation": false,
+        "no_seh": false,
+        "nx_compat": true,
+        "terminal_server_aware": false,
+        "value": 16736,
+        "wdm_driver": false
+      },
+      "entry_point_rva": 4096,
+      "file_alignment": 0,
+      "heap_commit": 0,
+      "heap_reserve": 0,
+      "image_base": 5368709120,
+      "image_version": "0.0",
+      "is_dll": false,
+      "layout": "standard",
+      "linker_major": 0,
+      "linker_minor": 0,
+      "linker_version": "0.0",
+      "machine": "x86-64",
+      "machine_id": 34404,
+      "number_of_rva_and_sizes": 16,
+      "number_of_sections": 1,
+      "number_of_symbols": 0,
+      "optional_header_size": 240,
+      "os_version": "0.0",
+      "section_alignment": 0,
+      "size_of_code": 0,
+      "size_of_headers": 0,
+      "size_of_image": 0,
+      "size_of_initialized_data": 0,
+      "size_of_uninitialized_data": 0,
+      "stack_commit": 0,
+      "stack_reserve": 0,
+      "subsystem": "windows-console",
+      "subsystem_id": 3,
+      "subsystem_major": 0,
+      "subsystem_minor": 0,
+      "subsystem_version": "0.0",
+      "symbol_table_offset": 0,
+      "timestamp": 1711276032,
+      "timestamp_iso": "2024-03-24T10:27:12+00:00"
+    },
+    "load_config": {
+      "directory_size": 0,
+      "heap_commit": 0,
+      "heap_reserve": 0,
+      "present": false,
+      "size": 0,
+      "stack_commit": 0,
+      "stack_reserve": 0
+    }
+  },
+  "directories": [
+    "import"
+  ],
+  "dotnet": null,
+  "endian": "little",
+  "entropy": 2.4284,
+  "entry_point": 4096,
+  "exports": [],
+  "extra": {
+    "delay_imports": [],
+    "overlay": null,
+    "resources": {
+      "entries": [],
+      "manifest": null,
+      "version_fixed": null,
+      "version_info": {}
+    },
+    "rich_header": null,
+    "tls_callbacks": []
+  },
+  "file": "golden-pe.exe",
+  "format": "pe",
+  "format_extra": null,
+  "hashes": {
+    "md5": "2fb02531a6a8a4289facf712ce3feff2",
+    "sha1": "f8723a04e0ead651936e31f47a8a48aaaeb117fd",
+    "sha256": "ab4888cca005f26855c9bdede175a658f117a159cc561329717309db16c565dd"
+  },
+  "hint_details": [],
+  "hints": [],
+  "image_base": 5368709120,
+  "imphash": "22d9eee3c23401016e4cc1192a7c57ed",
+  "imports": [
+    {
+      "functions": [
+        "VirtualAllocEx",
+        "WriteProcessMemory",
+        "CreateRemoteThread",
+        "IsDebuggerPresent"
+      ],
+      "library": "KERNEL32.dll"
+    },
+    {
+      "functions": [
+        "WSAStartup",
+        "connect",
+        "send"
+      ],
+      "library": "WS2_32.dll"
+    }
+  ],
+  "is_dll": false,
+  "kind": "info",
+  "limits": {
+    "max_rows": 50
+  },
+  "mitigations": {
+    "aslr": true,
+    "cfg": true,
+    "dep": true,
+    "seh": true
+  },
+  "schema_version": "1.0",
+  "sections": [
+    {
+      "entropy": 3.4503,
+      "flags": "rx",
+      "name": ".text",
+      "offset": 512,
+      "size": 588,
+      "vaddr": 4096,
+      "vsize": 588
+    }
+  ],
+  "signatures_version": 1,
+  "size": 1100,
+  "subsystem": "windows-console",
+  "timestamp": 1711276032,
+  "tool": {
+    "name": "bintriage",
+    "version": "0.4.0"
+  }
+}

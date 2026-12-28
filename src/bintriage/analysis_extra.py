@@ -1,6 +1,6 @@
 """Extra analysis helpers: entropy series, string language, XOR brute force.
 
-Zero-dependency, like the rest of binscope. Everything here is heuristic
+Zero-dependency, like the rest of bintriage. Everything here is heuristic
 and degrades gracefully on empty/malformed input rather than raising,
 except for nonsensical parameters (``window <= 0`` and friends).
 """
@@ -22,7 +22,7 @@ def entropy_series(data: bytes, window: int = 256,
     """Shannon entropy over sliding windows: ``[{offset, entropy}, ...]``.
 
     ``step`` defaults to ``window`` (non-overlapping, like
-    :func:`binscope.analysis.entropy_windows`); a smaller step gives an
+    :func:`bintriage.analysis.entropy_windows`); a smaller step gives an
     overlapping series suitable for plotting. The final window may be
     short. Empty data returns ``[]``.
     """

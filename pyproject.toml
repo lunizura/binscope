@@ -1,33 +1,44 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "binscope"
-version = "0.3.0"
+name = "bintriage"
+version = "0.4.0"
 description = "Triage any binary in seconds — PE/ELF/Mach-O/WASM/Java/DEX/.NET/archive parsing, entropy, strings, diffing, signature scanning, carving, fuzzy hashing, HTML reports. Zero dependencies."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "Muhammad Izzul Islam" }]
 keywords = ["reverse-engineering", "binary-analysis", "pe", "elf", "mach-o", "wasm", "game-modding", "entropy", "triage", "ssdeep", "yara"]
 classifiers = [
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Operating System :: OS Independent",
     "Topic :: Security",
     "Topic :: Software Development :: Debuggers",
 ]
 dependencies = []
 
 [project.scripts]
-binscope = "binscope.cli:main"
+bintriage = "bintriage.cli:main"
+binscope = "bintriage.cli:main"  # deprecated alias, former name
 
 [project.urls]
-Homepage = "https://github.com/lunizura/binscope"
-Issues = "https://github.com/lunizura/binscope/issues"
+Homepage = "https://github.com/lunizura/bintriage"
+Issues = "https://github.com/lunizura/bintriage/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+bintriage = ["data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

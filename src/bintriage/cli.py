@@ -1,4 +1,4 @@
-"""binscope CLI.
+"""bintriage CLI.
 
 Commands: info | strings | entropy | diff | scan | yara | xor | struct |
 report | hash | hexdump | carve | fuzzy | functions | archive |
@@ -25,6 +25,7 @@ from .analysis_v3 import (carve_embedded, export_hash, find_encoded_strings,
                           find_functions, find_functions_in_info, fuzzy_diff,
                           impfuzzy, impfuzzy_compare, ssdeep_compare,
                           ssdeep_hash)
+from .compare import compare_reports
 from .diff import diff_binaries
 from .extra import (FUNCTION_SCAN_LIMIT, SSDEEP_SUMMARY_LIMIT, cap_value,
                     collect_analysis_summary, collect_deep, collect_extra,
@@ -32,7 +33,7 @@ from .extra import (FUNCTION_SCAN_LIMIT, SSDEEP_SUMMARY_LIMIT, cap_value,
 from .formats import parse
 from .formats_extra import detect_format_extra, list_archive
 from .report import build_diff_report, build_report
-from .scan import BUILTIN_SIGNATURES, load_signatures, scan
+from .scan import BUILTIN_SIGNATURES, SIGNATURES_VERSION, load_signatures, scan
 from .structparse import load_definition, parse_struct, struct_size
 from .yara_lite import YaraLiteError, match_rules, parse_yara_rules
 
@@ -49,6 +50,7 @@ COMMANDS = [
      "extract ASCII + UTF-16LE strings"),
     ("entropy", "entropy FILE [--window N] [--csv]", "sliding-window Shannon entropy"),
     ("diff", "diff A B [--html out.html]", "diff two binaries (patch diffing)"),
+    ("compare", "compare OLD.json NEW.json", "baseline-compare two info --json reports; exit 1 on regression"),
     ("scan", "scan FILE... [-p PATTERN] [-s sigs.json]", "hex signature scan (?? wildcards)"),
     ("yara", "yara RULES FILE...", "match YARA-lite rules (documented subset)"),
     ("xor", "xor FILE", "brute-force single-byte XOR key from strings"),
@@ -75,13 +77,13 @@ def _c(text: str, code: str) -> str:
     # Emit a private-use placeholder, not a raw ESC: _sanitize_terminal
     # strips every ESC sequence from the final text (untrusted names
     # may carry their own, including SGR) and only then expands these
-    # placeholders back into binscope's own colour codes.
+    # placeholders back into bintriage's own colour codes.
     if not _USE_COLOR:
         return text
-    return f"\ue000binscope-sgr-{code}\ue001{text}\ue000binscope-sgr-0\ue001"
+    return f"\ue000bintriage-sgr-{code}\ue001{text}\ue000bintriage-sgr-0\ue001"
 
 
-_PLACEHOLDER_RE = re.compile(r"\ue000binscope-sgr-([0-9;]+)\ue001")
+_PLACEHOLDER_RE = re.compile(r"\ue000bintriage-sgr-([0-9;]+)\ue001")
 _ESC_SEQ_RE = re.compile(
     r"\033(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\033]*(?:\x07|\033\\)|[@-Z\\-_])")
 
@@ -92,7 +94,7 @@ def _sanitize_terminal(text: str) -> str:
     Section/import/string names come from the analysed file and may
     carry ESC sequences (screen clearing, OSC hyperlinks/clipboard,
     title changes).  Everything control-like becomes U+FFFD, except
-    binscope's own colour placeholders (see _c).
+    bintriage's own colour placeholders (see _c).
     """
     text = _ESC_SEQ_RE.sub("\ufffd", text)
     text = "".join(
@@ -115,7 +117,7 @@ def _emit(payload, as_json: bool, text: str = "") -> None:
 
 def _verbose(message: str) -> None:
     if _VERBOSE:
-        print(_sanitize_terminal(f"binscope: {message}"), file=sys.stderr)
+        print(_sanitize_terminal(f"bintriage: {message}"), file=sys.stderr)
 
 
 def _limit(name: str, default: int) -> int:
@@ -131,22 +133,25 @@ _CONFIG_LIMIT_KEYS = ("ssdeep_bytes", "function_scan_bytes", "max_rows")
 def _config_candidates(explicit: str | None) -> list[str]:
     if explicit:
         return [explicit]
-    env = os.environ.get("BINSCOPE_CONFIG")
+    env = os.environ.get("BINTRIAGE_CONFIG") or os.environ.get("BINSCOPE_CONFIG")  # legacy name
     if env:
         return [env]
     xdg = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-    return [os.path.join(os.getcwd(), ".binscope.json"),
+    return [os.path.join(os.getcwd(), ".bintriage.json"),
+            os.path.join(xdg, "bintriage", "config.json"),
+            # legacy pre-rename locations, read-only fallback
+            os.path.join(os.getcwd(), ".binscope.json"),
             os.path.join(xdg, "binscope", "config.json")]
 
 
 def load_config(explicit: str | None = None) -> tuple[dict, str | None]:
     """Load the first config file found; return ``(config, path|None)``.
 
-    Search order: ``--config PATH``, ``$BINSCOPE_CONFIG``
-    (``$BINSCOPE_NO_CONFIG=1`` disables discovery; an explicit
+    Search order: ``--config PATH``, ``$BINTRIAGE_CONFIG``
+    (``$BINTRIAGE_NO_CONFIG=1`` disables discovery; an explicit
     ``--config`` still loads),
-    ``./.binscope.json``, ``$XDG_CONFIG_HOME/binscope/config.json``
-    (default ``~/.config/binscope/config.json``).  An explicitly named
+    ``./.bintriage.json``, ``$XDG_CONFIG_HOME/bintriage/config.json``
+    (default ``~/.config/bintriage/config.json``).  An explicitly named
     file must exist.  Format (all keys optional)::
 
         {"json": false, "no_color": false, "quiet": false,
@@ -159,11 +164,11 @@ def load_config(explicit: str | None = None) -> tuple[dict, str | None]:
     malformed JSON or wrong types raise ``ValueError`` (clean CLI
     error) rather than being silently half-applied.
     """
-    if not explicit and os.environ.get("BINSCOPE_NO_CONFIG"):
+    if not explicit and (os.environ.get("BINTRIAGE_NO_CONFIG") or os.environ.get("BINSCOPE_NO_CONFIG")):
         return {}, None
     for path in _config_candidates(explicit):
         if not os.path.isfile(path):
-            if explicit or os.environ.get("BINSCOPE_CONFIG"):
+            if explicit or os.environ.get("BINTRIAGE_CONFIG") or os.environ.get("BINSCOPE_CONFIG"):
                 raise ValueError(f"config file not found: {path}")
             continue
         with open(path, encoding="utf-8") as fh:
@@ -423,6 +428,26 @@ def _analysis_lines(analysis: dict) -> list[str]:
     return lines
 
 
+
+_HINT_IDS = [
+    ("imported functions", "few-imports-packed"), ("entropy", "high-entropy"),
+    ("packed", "packing-heuristic"),
+    ("UPX", "packer-marker"), ("writable", "writable-executable"),
+    ("overlay", "overlay"), ("import", "import-anomaly"),
+]
+def _hint_details(hints):
+    """Stable structured form of prose hints (schema 1.0 hint_details)."""
+    out=[]
+    for h in hints:
+        hid=next((i for k,i in _HINT_IDS if k.lower() in h.lower()), "heuristic-note")
+        out.append({"id": hid, "severity": "info", "message": h})
+    return out
+
+def _provenance():
+    return {"tool": {"name": "bintriage", "version": __version__},
+            "signatures_version": SIGNATURES_VERSION,
+            "limits": {"max_rows": _limit("max_rows", 50)}}
+
 def cmd_info(args) -> int:
     data = _read(args.file, mmap_ok=True)
     info = parse(data)
@@ -451,14 +476,14 @@ def cmd_info(args) -> int:
     display_format = info.get("format", "unknown")
     if display_format == "unknown" and format_extra:
         display_format = format_extra.get("format", "unknown")
-    payload = {"file": args.file, "size": len(data), "entropy": round(overall, 4),
+    payload = {"schema_version": "1.0", "kind": "info", **_provenance(), "hint_details": _hint_details(hints), "file": args.file, "size": len(data), "entropy": round(overall, 4),
                "hashes": hashes(data), "imphash": imphash(info),
                "hints": hints, "capabilities": caps, **info,
                "format": display_format,
                "extra": extra, "deep": deep,
                "format_extra": format_extra, "dotnet": dotnet,
                "analysis": analysis}
-    lines = [f"{_c('binscope', '35')} {args.file}",
+    lines = [f"{_c('bintriage', '35')} {args.file}",
              f"  format      {str(display_format).upper()}  arch={info.get('arch','-')}  "
              f"bits={info.get('bits','-')}  size={len(data):,}  entropy={overall:.2f}"]
     if info.get("error"):
@@ -503,6 +528,25 @@ def _string_line(s: dict) -> str:
     return (f"0x{s['offset']:08x}  {s['encoding']:<7}  {s['value']}"
             + (f"   [{', '.join(s['categories'])}]" if s["categories"] else "")
             + (f"   <{s['language']['label']}>" if s.get("language") else ""))
+
+
+def cmd_compare(args) -> int:
+    with open(args.old, encoding="utf-8") as fh:
+        old = json.load(fh)
+    with open(args.new, encoding="utf-8") as fh:
+        new = json.load(fh)
+    result = compare_reports(old, new)
+    payload = {"schema_version": "1.0", "kind": "compare", **_provenance(),
+               "old": args.old, "new": args.new, **result}
+    failed = result.get("verdict") == "fail"
+    lines = [f"compare {args.old} -> {args.new}",
+             f"  verdict {'FAIL' if failed else 'pass'}"]
+    for reason in result.get("fail_reasons", []):
+        lines.append(f"  fail    {reason}")
+    for warning in result.get("warnings", []):
+        lines.append(f"  warn    {warning}")
+    _emit(payload, args.json, "\n".join(lines))
+    return 1 if failed else 0
 
 
 def cmd_strings(args) -> int:
@@ -560,7 +604,7 @@ def cmd_entropy(args) -> int:
         return 0
     windows = entropy_windows(data, args.window)
     overall = entropy(data)
-    payload = {"file": args.file, "overall": round(overall, 4),
+    payload = {"schema_version": "1.0", "kind": "entropy", **_provenance(), "file": args.file, "overall": round(overall, 4),
                "window": args.window, "windows": windows}
     lines = [f"overall entropy {overall:.4f} / 8.0  (window {args.window})"]
     for w in windows:
@@ -664,7 +708,7 @@ def cmd_struct(args) -> int:
 
 def cmd_report(args) -> int:
     data = _read(args.file, mmap_ok=True)
-    out = args.output or (os.path.splitext(os.path.basename(args.file))[0] + "-binscope.html")
+    out = args.output or (os.path.splitext(os.path.basename(args.file))[0] + "-bintriage.html")
     with open(out, "w", encoding="utf-8") as fh:
         fh.write(build_report(
             data, os.path.basename(args.file),
@@ -681,16 +725,16 @@ def cmd_hash(args) -> int:
     data = _read(args.file, mmap_ok=True)
     info = parse(data)
     limit = _limit("ssdeep_bytes", SSDEEP_SUMMARY_LIMIT)
-    payload = {"file": args.file, **hashes(data), "imphash": imphash(info),
+    payload = {"schema_version": "1.0", "kind": "hash", **_provenance(), "file": args.file, **hashes(data), "imphash": imphash(info),
                "impfuzzy": impfuzzy(info), "export_hash": export_hash(info),
                "section_hash": section_md5_hash(data, info),
                "ssdeep": ssdeep_hash(data) if len(data) <= limit else None}
     if payload["ssdeep"] is None:
         payload["ssdeep_note"] = (f"skipped over {limit:,} bytes in hash; "
-                                  f"run `binscope fuzzy FILE`")
+                                  f"run `bintriage fuzzy FILE`")
     _emit(payload, args.json,
           "\n".join(f"{k:<12} {v}" for k, v in payload.items()
-                    if k != "file" and v))
+                    if k not in ("file", "schema_version", "kind", "tool", "signatures_version", "limits") and v))
     return 0
 
 
@@ -740,7 +784,7 @@ def cmd_carve(args) -> int:
         _read(args.file, mmap_ok=True),
         max_results=args.limit or _limit("max_rows", 256),
         include_offset_zero=args.include_offset_zero, types=types)
-    payload = {"file": args.file, "count": len(results),
+    payload = {"schema_version": "1.0", "kind": "carve", **_provenance(), "file": args.file, "count": len(results),
                "embedded": results,
                "note": "listing only; nothing extracted to disk"}
     lines = [f"0x{r['offset']:08x}  {r['type']:<6}  "
@@ -825,7 +869,7 @@ def cmd_functions(args) -> int:
                                max_results=max(limit, 10000),
                                min_confidence=args.min_confidence)
         scope = "whole file (no sections parsed)"
-    payload = {"file": args.file, "arch": arch, "scope": scope,
+    payload = {"schema_version": "1.0", "kind": "functions", **_provenance(), "file": args.file, "arch": arch, "scope": scope,
                "heuristic": True,
                "note": "prologue-pattern heuristic, not a disassembler; "
                        "confidence is a rough ranking, size_estimate is "
@@ -845,7 +889,7 @@ def cmd_archive(args) -> int:
         raise ValueError("--limit must be non-negative")
     result = list_archive(_read(args.file, mmap_ok=True))
     limit = args.limit or _limit("max_rows", 500)
-    payload = {"file": args.file, **cap_value(result, max_list=limit)}
+    payload = {"schema_version": "1.0", "kind": "archive", **_provenance(), "file": args.file, **cap_value(result, max_list=limit)}
     if result.get("error") and result.get("format") == "unknown":
         if args.json:
             _emit(payload, True)
@@ -873,8 +917,8 @@ def _completions(shell: str) -> str:
     commands = " ".join(_COMMAND_NAMES)
     options = " ".join(_GLOBAL_OPTIONS)
     if shell == "bash":
-        return f"""# binscope bash completion — generated by `binscope completions bash`
-_binscope() {{
+        return f"""# bintriage bash completion — generated by `bintriage completions bash`
+_bintriage() {{
     local cur prev words cword
     _init_completion -n : 2>/dev/null || {{
         cur="${{COMP_WORDS[COMP_CWORD]}}"
@@ -900,14 +944,14 @@ _binscope() {{
         COMPREPLY+=( $(compgen -f -- "$cur") )
     fi
 }}
-complete -F _binscope binscope
+complete -F _bintriage bintriage
 """
     if shell == "zsh":
         cmd_lines = "\n".join(
             f"        '{name}:{help_text}'" for name, _syn, help_text in COMMANDS)
-        return f"""#compdef binscope
-# binscope zsh completion — generated by `binscope completions zsh`
-_binscope() {{
+        return f"""#compdef bintriage
+# bintriage zsh completion — generated by `bintriage completions zsh`
+_bintriage() {{
     local -a commands
     commands=(
 {cmd_lines}
@@ -922,32 +966,32 @@ _binscope() {{
         '1:command:->cmd' \\
         '*::arg:_files'
     case $state in
-        cmd) _describe 'binscope command' commands ;;
+        cmd) _describe 'bintriage command' commands ;;
     esac
 }}
-_binscope "$@"
+_bintriage "$@"
 """
     # fish
-    lines = ["# binscope fish completion — generated by `binscope completions fish`",
-             "complete -c binscope -f"]
+    lines = ["# bintriage fish completion — generated by `bintriage completions fish`",
+             "complete -c bintriage -f"]
     for name, _syn, help_text in COMMANDS:
-        lines.append(f"complete -c binscope -n '__fish_use_subcommand' "
+        lines.append(f"complete -c bintriage -n '__fish_use_subcommand' "
                      f"-a {name} -d '{help_text}'")
     for opt, desc in [("json", "JSON output"), ("no-color", "disable colour"),
                       ("quiet", "suppress stdout summary"),
                       ("verbose", "diagnostics to stderr"),
                       ("config", "config file path"),
                       ("version", "print version"), ("help", "show help")]:
-        lines.append(f"complete -c binscope -l {opt} -d '{desc}'")
-    lines.append("complete -c binscope -n '__fish_seen_subcommand_from completions' "
+        lines.append(f"complete -c bintriage -l {opt} -d '{desc}'")
+    lines.append("complete -c bintriage -n '__fish_seen_subcommand_from completions' "
                  "-a 'bash zsh fish'")
-    lines.append("complete -c binscope -n '__fish_seen_subcommand_from functions' "
+    lines.append("complete -c bintriage -n '__fish_seen_subcommand_from functions' "
                  "-l arch -a 'x64 x86' -d 'architecture'")
-    lines.append("complete -c binscope -n '__fish_seen_subcommand_from diff' "
+    lines.append("complete -c bintriage -n '__fish_seen_subcommand_from diff' "
                  "-l html -d 'write HTML diff report' -r")
-    lines.append("complete -c binscope -n '__fish_seen_subcommand_from strings' "
+    lines.append("complete -c bintriage -n '__fish_seen_subcommand_from strings' "
                  "-l encoded -d 'decoded base64/hex blobs'")
-    lines.append("complete -c binscope -n '__fish_seen_subcommand_from fuzzy' "
+    lines.append("complete -c bintriage -n '__fish_seen_subcommand_from fuzzy' "
                  "-l diff -d 'function-level fuzzy diff'")
     return "\n".join(lines) + "\n"
 
@@ -966,22 +1010,22 @@ def cmd_completions(args) -> int:
 def _man_page() -> str:
     def esc(text: str) -> str:
         return text.replace("\\", "\\e").replace("-", "\\-")
-    synopsis = "\n".join(f".br\n.B binscope {esc(syn)}"
+    synopsis = "\n".join(f".br\n.B bintriage {esc(syn)}"
                          for _n, syn, _h in COMMANDS)
     command_docs = "\n".join(
         f".TP\n.B {esc(syn)}\n{esc(help_text)}."
         for _n, syn, help_text in COMMANDS)
-    return f""".TH BINSCOPE 1 "" "binscope {__version__}" "User Commands"
+    return f""".TH BINTRIAGE 1 "" "bintriage {__version__}" "User Commands"
 .SH NAME
-binscope \\- triage any binary in seconds (zero dependencies)
+bintriage \\- triage any binary in seconds (zero dependencies)
 .SH SYNOPSIS
-.B binscope
+.B bintriage
 [\\-\\-no\\-color] [\\-\\-quiet] [\\-\\-verbose] [\\-\\-config PATH]
 .I command
 [options]
 {synopsis}
 .SH DESCRIPTION
-binscope parses PE/ELF/Mach\\-O binaries, WebAssembly, Java .class,
+bintriage parses PE/ELF/Mach\\-O binaries, WebAssembly, Java .class,
 Android DEX, .NET assemblies and archives (zip/tar/gzip listing;
 xz/7z/rar detection) with pure\\-Python parsers, and reports entropy,
 categorised strings, imports/capabilities, mitigations, deep\\-dive
@@ -1020,9 +1064,9 @@ Config file to load instead of searching (see CONFIGURATION).
 .B \\-\\-version
 Print version and exit.
 .SH CONFIGURATION
-The first file found wins: \\-\\-config PATH, $BINSCOPE_CONFIG,
-./.binscope.json, then $XDG_CONFIG_HOME/binscope/config.json
-(default ~/.config/binscope/config.json).  All keys are optional;
+The first file found wins: \\-\\-config PATH, $BINTRIAGE_CONFIG,
+./.bintriage.json, then $XDG_CONFIG_HOME/bintriage/config.json
+(default ~/.config/bintriage/config.json).  All keys are optional;
 command\\-line flags override the file:
 .PP
 .nf
@@ -1048,13 +1092,13 @@ diff: files differ; scan/yara: no matches; carve/functions: nothing found.
 Usage, file or config errors.
 .SH EXAMPLES
 .nf
-binscope info game.exe
-binscope report game.exe            # game\\-binscope.html
-binscope diff old.dll new.dll \\-\\-html diff.html
-binscope carve firmware.bin
-binscope fuzzy old.exe new.exe \\-\\-diff
-binscope archive bundle.zip
-binscope completions bash > ~/.local/share/bash\\-completion/completions/binscope
+bintriage info game.exe
+bintriage report game.exe            # game\\-bintriage.html
+bintriage diff old.dll new.dll \\-\\-html diff.html
+bintriage carve firmware.bin
+bintriage fuzzy old.exe new.exe \\-\\-diff
+bintriage archive bundle.zip
+bintriage completions bash > ~/.local/share/bash\\-completion/completions/bintriage
 .fi
 .SH SEE ALSO
 Full documentation ships in the repository: README.md, docs/usage.md,
@@ -1073,19 +1117,19 @@ def cmd_man(args) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="binscope",
+        prog="bintriage",
         description="Triage any binary in seconds — PE/ELF/Mach-O/WASM/Java/"
                     "DEX/.NET/archive parsing, entropy, strings, diffing, "
                     "signature scanning, carving, fuzzy hashing, HTML "
                     "reports. Zero dependencies.")
-    p.add_argument("--version", action="version", version=f"binscope {__version__}")
+    p.add_argument("--version", action="version", version=f"bintriage {__version__}")
     p.add_argument("--no-color", action="store_true", help="disable coloured output")
     p.add_argument("--quiet", action="store_true",
                    help="suppress stdout summary (exit code still reports result)")
     p.add_argument("--verbose", action="store_true",
                    help="diagnostics to stderr")
     p.add_argument("--config", help="config file path (default: search "
-                                     ".binscope.json, ~/.config/binscope/config.json)")
+                                     ".bintriage.json, ~/.config/bintriage/config.json)")
     sub = p.add_subparsers(dest="command", required=True)
 
     # Common per-command options.  default=SUPPRESS so a value given
@@ -1125,6 +1169,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("file_a"); sp.add_argument("file_b")
     sp.add_argument("--html", metavar="OUT.html",
                     help="also write a self-contained HTML diff report")
+    sp = add("compare", cmd_compare, help_by_name["compare"])
+    sp.add_argument("old"); sp.add_argument("new")
     sp = add("scan", cmd_scan, help_by_name["scan"])
     sp.add_argument("files", nargs="+")
     sp.add_argument("-s", "--signatures", help="JSON signature file (default: built-in set)")
@@ -1176,7 +1222,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         config, config_path = load_config(getattr(args, "config", None))
     except (ValueError, OSError) as exc:
-        print(_sanitize_terminal(f"binscope: {exc}"), file=sys.stderr)
+        print(_sanitize_terminal(f"bintriage: {exc}"), file=sys.stderr)
         return 2
     # Precedence: explicit CLI flag > config file > built-in default.
     args.json = args._json_explicit or bool(config.get("json"))
@@ -1192,17 +1238,17 @@ def main(argv: list[str] | None = None) -> int:
     except BrokenPipeError:
         return 1
     except FileNotFoundError as exc:
-        print(_sanitize_terminal(f"binscope: no such file: {exc.filename}"),
+        print(_sanitize_terminal(f"bintriage: no such file: {exc.filename}"),
               file=sys.stderr)
         return 2
     except OSError as exc:  # directory, permission, ...
         print(_sanitize_terminal(
-            f"binscope: {exc.strerror or exc}: {exc.filename or ''}"),
+            f"bintriage: {exc.strerror or exc}: {exc.filename or ''}"),
             file=sys.stderr)
         return 2
     except (ValueError, KeyError, RecursionError) as exc:
         # includes YaraLiteError
-        print(_sanitize_terminal(f"binscope: {exc}"), file=sys.stderr)
+        print(_sanitize_terminal(f"bintriage: {exc}"), file=sys.stderr)
         return 2
 
 

@@ -1,14 +1,14 @@
 """v0.2 integration: extra aggregation, CLI yara/xor/entropy-csv/strings-lang, report sections."""
 import json
 
-from binscope import __version__
-from binscope.cli import main
-from binscope.extra import collect_extra
-from binscope.report import build_report
+from bintriage import __version__
+from bintriage.cli import main
+from bintriage.extra import collect_extra
+from bintriage.report import build_report
 
 
-def test_version_is_030():
-    assert __version__ == "0.3.0"
+def test_version_is_current():
+    assert __version__ == "0.4.0"
 
 
 def test_collect_extra_unknown_and_malformed():
@@ -36,7 +36,7 @@ def test_cli_yara_unsupported_is_clean_error(tmp_path, capsys):
     target = tmp_path / "t.bin"
     target.write_bytes(b"hello")
     assert main(["--no-color", "yara", str(rules), str(target)]) == 2
-    assert "binscope:" in capsys.readouterr().err
+    assert "bintriage:" in capsys.readouterr().err
 
 
 def test_cli_xor_finds_key(tmp_path, capsys):
@@ -74,7 +74,7 @@ def test_cli_info_has_extra(tmp_path, capsys):
 
 def test_report_unknown_format_still_builds():
     html = build_report(b"plain data", "x.bin")
-    assert "binscope" in html and "deep dive" not in html
+    assert "bintriage" in html and "deep dive" not in html
 
 
 def test_cli_info_real_elf(capsys):

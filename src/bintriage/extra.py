@@ -215,7 +215,7 @@ def collect_analysis_summary(data, info: dict | None = None, *,
         ssdeep = None
         notes.append(
             f"ssdeep skipped in summary for files over "
-            f"{ssdeep_limit:,} bytes; run `binscope fuzzy FILE`")
+            f"{ssdeep_limit:,} bytes; run `bintriage fuzzy FILE`")
     hashes = {
         "ssdeep": ssdeep,
         "impfuzzy": impfuzzy(info),
@@ -244,7 +244,7 @@ def collect_analysis_summary(data, info: dict | None = None, *,
                 f"function heuristic skipped in summary "
                 f"({exec_bytes:,} executable bytes over the "
                 f"{function_scan_limit:,}-byte cap); run "
-                f"`binscope functions FILE`")
+                f"`bintriage functions FILE`")
 
     encoded = find_encoded_strings(data[:ENCODED_SCAN_LIMIT],
                                    max_results=max_rows)

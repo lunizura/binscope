@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from binscope.analysis_extra import (detect_string_language, entropy_series,
+from bintriage.analysis_extra import (detect_string_language, entropy_series,
                                      series_to_csv, series_to_json, to_csv,
                                      to_json, xor_bruteforce)
 

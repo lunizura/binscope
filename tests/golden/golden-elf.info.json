@@ -1,0 +1,371 @@
+{
+  "analysis": {
+    "embedded": [],
+    "encoded_strings": [],
+    "function_count": 1,
+    "functions": [
+      {
+        "arch": "x64",
+        "confidence": 0.72,
+        "heuristic": true,
+        "offset": 120,
+        "pattern": "push rbp; mov rbp, rsp",
+        "prologue_length": 4,
+        "size_estimate": 26
+      }
+    ],
+    "functions_heuristic": true,
+    "functions_scanned": true,
+    "hashes": {
+      "export_hash": "fad58de7366495db4650cfefac2fcd61",
+      "impfuzzy": null,
+      "section_hash": "1b882a6564ccc469937e848cc0defc4f",
+      "ssdeep": "12:BvwvcO2euSMq8EMSqyYht9wetX3s:GboSMbSqvt9",
+      "tlsh": null,
+      "tlsh_supported": false
+    },
+    "notes": []
+  },
+  "arch": "x86-64",
+  "bits": 64,
+  "capabilities": {},
+  "deep": {
+    "arch": "x86-64",
+    "bits": 64,
+    "core": {
+      "auxv": null,
+      "fpregset_count": 0,
+      "is_core": false,
+      "load_file_bytes": 0,
+      "load_mem_bytes": 0,
+      "load_segment_count": 0,
+      "mapped_files": null,
+      "note_count": 0,
+      "notes_by_type": {},
+      "prpsinfo": null,
+      "prstatus_count": 0,
+      "siginfo_present": false,
+      "thread_count": 0,
+      "truncated": false
+    },
+    "dynamic": {
+      "bind_now": false,
+      "bind_now_sources": [],
+      "fini": null,
+      "fini_array": null,
+      "flags": {
+        "names": [],
+        "value": null
+      },
+      "flags_1": {
+        "names": [],
+        "value": null
+      },
+      "hash_style": "none",
+      "init": null,
+      "init_array": null,
+      "needed": [
+        "libc.so.6"
+      ],
+      "plt_rel": null,
+      "preinit_array": null,
+      "present": true,
+      "relro": {
+        "level": "none",
+        "present": false
+      },
+      "rpath": null,
+      "rpath_list": [],
+      "runpath": null,
+      "runpath_list": [],
+      "soname": null,
+      "source": "section",
+      "symbolic": false,
+      "tag_count": 2,
+      "tags": [
+        {
+          "name": "DT_NEEDED",
+          "tag": 1,
+          "value": 1
+        },
+        {
+          "name": "DT_NULL",
+          "tag": 0,
+          "value": 0
+        }
+      ],
+      "textrel": false,
+      "truncated": false
+    },
+    "endian": "little",
+    "format": "elf",
+    "header": {
+      "abi_version": 0,
+      "bits": 64,
+      "endian": "little",
+      "entry_point": 4198400,
+      "flags": 0,
+      "header_size": 64,
+      "interpreter": null,
+      "is_core": false,
+      "machine": "x86-64",
+      "machine_id": 62,
+      "osabi": "System V",
+      "osabi_id": 0,
+      "program_header_offset": 64,
+      "section_header_offset": 356,
+      "type": "executable",
+      "type_id": 2,
+      "version": 1
+    },
+    "program_headers": {
+      "by_type": {
+        "PT_GNU_STACK": 1
+      },
+      "count": 1,
+      "segments": [
+        {
+          "align": 0,
+          "file_size": 0,
+          "flags": "rw-",
+          "flags_value": 6,
+          "index": 0,
+          "mem_size": 0,
+          "offset": 0,
+          "paddr": 0,
+          "type": "PT_GNU_STACK",
+          "type_id": 1685382481,
+          "vaddr": 0
+        }
+      ],
+      "truncated": false
+    },
+    "tls": {
+      "align": null,
+      "file_size": 0,
+      "flags": null,
+      "mem_size": 0,
+      "offset": null,
+      "present": false,
+      "sections": {},
+      "vaddr": null
+    },
+    "version_defs": {
+      "count": 0,
+      "definitions": [],
+      "present": false,
+      "truncated": false
+    },
+    "version_needs": {
+      "count": 0,
+      "files": [],
+      "present": false,
+      "truncated": false
+    }
+  },
+  "dotnet": null,
+  "endian": "little",
+  "entropy": 2.0075,
+  "entry_point": 4198400,
+  "exports": [
+    "main"
+  ],
+  "extra": {
+    "gnu_property": {
+      "arch": "x86-64",
+      "bits": 64,
+      "endian": "little",
+      "features": [],
+      "format": "elf",
+      "ibt": false,
+      "present": false,
+      "properties": [],
+      "shstk": false,
+      "stack_size": null
+    },
+    "notes": {
+      "abi_tag": null,
+      "arch": "x86-64",
+      "bits": 64,
+      "build_id": null,
+      "count": 0,
+      "endian": "little",
+      "format": "elf",
+      "notes": []
+    },
+    "relocations": {
+      "arch": "x86-64",
+      "bits": 64,
+      "by_type": {},
+      "by_type_id": {},
+      "endian": "little",
+      "format": "elf",
+      "samples": [],
+      "sections": [],
+      "total": 0,
+      "truncated": false
+    },
+    "symbols": {
+      "arch": "x86-64",
+      "bits": 64,
+      "count": 3,
+      "endian": "little",
+      "format": "elf",
+      "symbols": [
+        {
+          "bind": "global",
+          "bind_id": 1,
+          "defined": false,
+          "index": 1,
+          "name": "printf",
+          "shndx": 0,
+          "size": 0,
+          "table": ".dynsym",
+          "type": "func",
+          "type_id": 2,
+          "value": 0,
+          "visibility": "default"
+        },
+        {
+          "bind": "global",
+          "bind_id": 1,
+          "defined": false,
+          "index": 2,
+          "name": "__stack_chk_fail",
+          "shndx": 0,
+          "size": 0,
+          "table": ".dynsym",
+          "type": "func",
+          "type_id": 2,
+          "value": 0,
+          "visibility": "default"
+        },
+        {
+          "bind": "global",
+          "bind_id": 1,
+          "defined": true,
+          "index": 3,
+          "name": "main",
+          "shndx": 1,
+          "size": 0,
+          "table": ".dynsym",
+          "type": "func",
+          "type_id": 2,
+          "value": 0,
+          "visibility": "default"
+        }
+      ],
+      "tables": [
+        {
+          "count": 4,
+          "name": ".dynsym",
+          "returned": 3,
+          "type": 11
+        }
+      ],
+      "total": 3,
+      "truncated": false
+    }
+  },
+  "file": "golden-elf.elf",
+  "format": "elf",
+  "format_extra": null,
+  "hashes": {
+    "md5": "d6ce69a0f9ca509ff657b58cce21efb9",
+    "sha1": "07bcbf2337131dd57e6ae879b60c29739ff695ed",
+    "sha256": "7ecb014b266c7d17692b70207f5e26701b20f59601909720c0a01efcf666b01b"
+  },
+  "hint_details": [],
+  "hints": [],
+  "imphash": null,
+  "imported_symbols": [
+    "printf",
+    "__stack_chk_fail"
+  ],
+  "imports": [
+    {
+      "functions": [],
+      "library": "libc.so.6"
+    }
+  ],
+  "interpreter": null,
+  "kind": "info",
+  "libraries": [
+    "libc.so.6"
+  ],
+  "limits": {
+    "max_rows": 50
+  },
+  "mitigations": {
+    "canary": true,
+    "nx": true,
+    "pie": false,
+    "relro": false
+  },
+  "schema_version": "1.0",
+  "sections": [
+    {
+      "flags": "r",
+      "name": "",
+      "offset": 0,
+      "size": 0,
+      "type": 0,
+      "vaddr": 0
+    },
+    {
+      "flags": "rx",
+      "name": ".text",
+      "offset": 120,
+      "size": 26,
+      "type": 1,
+      "vaddr": 4198400
+    },
+    {
+      "flags": "r",
+      "name": ".dynsym",
+      "offset": 186,
+      "size": 96,
+      "type": 11,
+      "vaddr": 0
+    },
+    {
+      "flags": "r",
+      "name": ".dynstr",
+      "offset": 146,
+      "size": 40,
+      "type": 3,
+      "vaddr": 0
+    },
+    {
+      "flags": "rw",
+      "name": ".dynamic",
+      "offset": 282,
+      "size": 32,
+      "type": 6,
+      "vaddr": 0
+    },
+    {
+      "flags": "r",
+      "name": ".shstrtab",
+      "offset": 314,
+      "size": 42,
+      "type": 3,
+      "vaddr": 0
+    }
+  ],
+  "segments": [
+    {
+      "flags": 6,
+      "offset": 0,
+      "size": 0,
+      "type": 1685382481
+    }
+  ],
+  "signatures_version": 1,
+  "size": 740,
+  "tool": {
+    "name": "bintriage",
+    "version": "0.4.0"
+  },
+  "type": "executable"
+}

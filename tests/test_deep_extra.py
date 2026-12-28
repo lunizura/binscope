@@ -1,4 +1,4 @@
-"""Synthetic-fixture tests for binscope.deep_extra (pe_deep / elf_deep).
+"""Synthetic-fixture tests for bintriage.deep_extra (pe_deep / elf_deep).
 
 Builders copy the patterns from examples/make_samples.py and
 tests/test_pe_extra.py / test_elf_macho_extra.py, extended for the
@@ -18,7 +18,7 @@ import uuid
 
 import pytest
 
-from binscope.deep_extra import elf_deep, pe_deep
+from bintriage.deep_extra import elf_deep, pe_deep
 
 # ---------------------------------------------------------------- PE builder
 SECTION_RVA = 0x1000
@@ -107,7 +107,7 @@ class PEBuilder:
         step = 8 if self.is64 else 4
         dirs_rel = 112 if self.is64 else 96
         if self.legacy:
-            # Old binscope synthetic layout: subsystem/DLL characteristics
+            # Old bintriage synthetic layout: subsystem/DLL characteristics
             # where NumberOfRvaAndSizes belongs, directories shifted by 4.
             struct.pack_into("<HH", headers, opt + dirs_rel - 4,
                              self.subsystem, self.dll_chars)

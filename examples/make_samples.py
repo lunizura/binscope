@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate synthetic sample binaries for trying binscope (no real malware, ever)."""
+"""Generate synthetic sample binaries for trying bintriage (no real malware, ever)."""
 import os
 import struct
 import sys
@@ -9,7 +9,7 @@ def make_pe() -> bytes:
     """Minimal PE32+ with one .text section importing from KERNEL32/WS2_32."""
     # Layout: headers 0x200, .text at file 0x200 / RVA 0x1000
     text = bytearray(b"\x55\x48\x89\xe5" + b"\x90" * 60)
-    text += b"Hello from binscope sample\x00"
+    text += b"Hello from bintriage sample\x00"
     text += "https://example.com/update\x00".encode()
     text += "C:\\Games\\Sample\\save.dat\x00".encode()
     text += b"\x00\x00" + "WideStringMarker".encode("utf-16-le") + b"\x00\x00"
@@ -130,6 +130,34 @@ def make_macho() -> bytes:
     return header + seg + sect + dylib + text
 
 
+def make_wasm() -> bytes:
+    """Minimal WebAssembly module: one type, exported main, one code body."""
+    def leb(n):
+        out = bytearray()
+        while True:
+            byte = n & 0x7F
+            n >>= 7
+            if n:
+                out.append(byte | 0x80)
+            else:
+                out.append(byte)
+                return bytes(out)
+    def name(text):
+        raw = text.encode()
+        return leb(len(raw)) + raw
+    def section(sec_id, payload):
+        return bytes([sec_id]) + leb(len(payload)) + payload
+    def vec(items):
+        return leb(len(items)) + b"".join(items)
+    types = section(1, vec([b"\x60\x02\x7f\x7f\x01\x7f", b"\x60\x00\x00"]))
+    imports = section(2, vec([name("env") + name("log") + b"\x00" + leb(1)]))
+    functions = section(3, vec([leb(0)]))
+    exports = section(7, vec([name("main") + b"\x00" + leb(1)]))
+    body = b"\x00\x20\x00\x20\x01\x6a\x0b"  # locals=0; local.get 0/1; i32.add; end
+    code = section(10, vec([leb(len(body)) + body]))
+    return b"\x00asm\x01\x00\x00\x00" + types + imports + functions + exports + code
+
+
 def make_save() -> bytes:
     """Fake game save matching examples/save-header.json."""
     return struct.pack("<4sIqfff", b"SV01", 3, 125000, 1.5, -2.25, 42.0) + b"\x00" * 32
@@ -138,7 +166,8 @@ def make_save() -> bytes:
 def main(outdir: str = ".") -> None:
     os.makedirs(outdir, exist_ok=True)
     for name, blob in [("sample.exe", make_pe()), ("sample.elf", make_elf()),
-                       ("sample.macho", make_macho()), ("sample.save", make_save())]:
+                       ("sample.macho", make_macho()), ("sample.wasm", make_wasm()),
+                       ("sample.save", make_save())]:
         path = os.path.join(outdir, name)
         with open(path, "wb") as fh:
             fh.write(blob)

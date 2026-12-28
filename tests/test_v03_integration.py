@@ -8,11 +8,11 @@ import zipfile
 
 import pytest
 
-from binscope import __version__
-from binscope.analysis_v3 import ssdeep_hash
-from binscope.cli import load_config, main
-from binscope.extra import collect_deep, collect_extra, parse_extra_format
-from binscope.report import build_diff_report, build_report
+from bintriage import __version__
+from bintriage.analysis_v3 import ssdeep_hash
+from bintriage.cli import load_config, main
+from bintriage.extra import collect_deep, collect_extra, parse_extra_format
+from bintriage.report import build_diff_report, build_report
 from test_formats_extra import make_class, make_dex, make_pe as make_dotnet_pe
 from test_formats_extra import make_wasm
 
@@ -21,9 +21,9 @@ from test_formats_extra import make_wasm
 def _isolated_config(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
-    monkeypatch.delenv("BINSCOPE_CONFIG", raising=False)
+    monkeypatch.delenv("BINTRIAGE_CONFIG", raising=False)
     # conftest disables config discovery; individual tests re-enable.
-    monkeypatch.setenv("BINSCOPE_NO_CONFIG", "1")
+    monkeypatch.setenv("BINTRIAGE_NO_CONFIG", "1")
 
 
 def _write(tmp_path, name, blob):
@@ -40,8 +40,8 @@ def _zip_bytes(members=(("a.txt", b"hello world"), ("dir/b.bin", b"\x00" * 8))):
     return buf.getvalue()
 
 
-def test_version_is_030():
-    assert __version__ == "0.3.0"
+def test_version_is_current():
+    assert __version__ == "0.4.0"
 
 
 # ------------------------------------------------------------------- info
@@ -108,7 +108,7 @@ def test_archive_command(tmp_path, capsys):
     assert payload["member_count"] == 2
     plain = _write(tmp_path, "x.bin", b"not an archive")
     assert main(["archive", plain]) == 2
-    assert "binscope:" in capsys.readouterr().err
+    assert "bintriage:" in capsys.readouterr().err
 
 
 def test_carve_command(tmp_path, pe_bytes, capsys):
@@ -151,7 +151,7 @@ def test_completions_and_man(capsys):
     for shell in ("bash", "zsh", "fish"):
         assert main(["completions", shell]) == 0
         out = capsys.readouterr().out
-        assert "binscope" in out and "carve" in out and "fuzzy" in out
+        assert "bintriage" in out and "carve" in out and "fuzzy" in out
     # --quiet must not suppress the script (it is the product).
     assert main(["--quiet", "completions", "bash"]) == 0
     assert "complete" in capsys.readouterr().out
@@ -159,7 +159,7 @@ def test_completions_and_man(capsys):
     assert json.loads(capsys.readouterr().out)["shell"] == "bash"
     assert main(["man"]) == 0
     page = capsys.readouterr().out
-    assert ".TH BINSCOPE 1" in page and "carve" in page
+    assert ".TH BINTRIAGE 1" in page and "carve" in page
     assert "config.json" in page
 
 
@@ -174,7 +174,7 @@ def test_diff_html(tmp_path, pe_bytes, capsys):
     assert payload["html_report"] == str(out)
     assert payload["fuzzy"]["ssdeep_similarity"] >= 90
     html = out.read_text()
-    assert "binscope" in html and "Changed regions" in html
+    assert "bintriage" in html and "Changed regions" in html
     assert "src=\"http" not in html and "href=\"http" not in html
 
 
@@ -215,8 +215,8 @@ def test_yara_v3_constructs_now_match(tmp_path, capsys):
 
 # ---------------------------------------------------------- config / flags
 def test_config_file_defaults(tmp_path, pe_bytes, capsys, monkeypatch):
-    monkeypatch.delenv("BINSCOPE_NO_CONFIG")
-    cfg = tmp_path / ".binscope.json"
+    monkeypatch.delenv("BINTRIAGE_NO_CONFIG")
+    cfg = tmp_path / ".bintriage.json"
     cfg.write_text(json.dumps(
         {"json": True, "limits": {"ssdeep_bytes": 10, "max_rows": 5}}))
     path = _write(tmp_path, "sample.exe", pe_bytes)
@@ -279,5 +279,5 @@ def test_mmap_accepted_everywhere(tmp_path, pe_bytes, elf_bytes):
             assert collect_deep(mm) == collect_deep(blob), name
             assert parse_extra_format(mm) == parse_extra_format(blob), name
             assert ssdeep_hash(mm) == ssdeep_hash(blob), name
-            assert "binscope" in build_report(mm, name), name
+            assert "bintriage" in build_report(mm, name), name
             mm.close()

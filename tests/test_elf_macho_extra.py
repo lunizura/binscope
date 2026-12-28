@@ -1,11 +1,11 @@
-"""Tests for binscope.elf_macho_extra using synthetic ELF/Mach-O bytes."""
+"""Tests for bintriage.elf_macho_extra using synthetic ELF/Mach-O bytes."""
 import json
 import os
 import struct
 
 import pytest
 
-from binscope.elf_macho_extra import (
+from bintriage.elf_macho_extra import (
     elf_gnu_property,
     elf_notes,
     elf_relocations,

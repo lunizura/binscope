@@ -1,20 +1,20 @@
 ---
 name: signature-hunt
-description: Find byte patterns, crypto constants, embedded archives and engine markers in binaries with binscope's wildcard hex scanner; author JSON signature files.
+description: Find byte patterns, crypto constants, embedded archives and engine markers in binaries with bintriage's wildcard hex scanner; author JSON signature files.
 ---
 
-# Signature hunting with binscope
+# Signature hunting with bintriage
 
 Use when the user wants to locate a function/constant/marker in a binary,
 check for embedded files, or build a reusable signature set.
-Requires `binscope` (see binary-triage skill for install).
+Requires `bintriage` (see binary-triage skill for install).
 
 ## Scanning
 
 ```bash
-binscope scan <file> --json                      # built-in set
-binscope scan <file> -p "55 48 89 E5 ?? ??"      # ad-hoc pattern
-binscope scan *.dll -s my-signatures.json        # custom set, many files
+bintriage scan <file> --json                      # built-in set
+bintriage scan <file> -p "55 48 89 E5 ?? ??"      # ad-hoc pattern
+bintriage scan *.dll -s my-signatures.json        # custom set, many files
 ```
 
 Pattern syntax: hex bytes, `??` = any byte, `?F`/`F?` = nibble wildcards.
@@ -47,15 +47,15 @@ Guidelines for durable signatures (survive game patches):
 - Crypto constants (AES S-box, SHA-256 IV) ⇒ crypto code present; the hit
   offset is usually in .rdata near the implementation.
 - Archive headers (ZIP/gzip/PNG/SQLite) at non-zero offsets ⇒ embedded or
-  appended data; check `binscope entropy` around the offset.
+  appended data; check `bintriage entropy` around the offset.
 - Engine markers (il2cpp, GDPC, Unreal pak) ⇒ identify the engine/format
   before choosing modding tools.
 
 ## YARA-lite + carving
 
 ```bash
-binscope yara rules.yar <file> --json   # text/hex/regex, jumps, #a, at/in
-binscope carve <file> --json            # embedded files, listing only
+bintriage yara rules.yar <file> --json   # text/hex/regex, jumps, #a, at/in
+bintriage carve <file> --json            # embedded files, listing only
 ```
 
 YARA-lite is a documented subset: modules/`import`, hex alternatives

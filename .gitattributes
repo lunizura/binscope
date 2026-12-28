@@ -1,0 +1,5 @@
+tests/golden/*.exe binary
+tests/golden/*.elf binary
+tests/golden/*.macho binary
+tests/golden/*.wasm binary
+tests/golden/*.json text eol=lf

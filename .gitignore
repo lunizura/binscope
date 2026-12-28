@@ -5,7 +5,7 @@ dist/
 build/
 *.egg-info/
 .venv/
-*-binscope.html
+*-bintriage.html
 sample.exe
 sample.elf
 sample.macho

@@ -2,9 +2,9 @@ import json
 
 import pytest
 
-from binscope.diff import diff_binaries, diff_bytes
-from binscope.scan import BUILTIN_SIGNATURES, compile_pattern, load_signatures, scan
-from binscope.structparse import load_definition, parse_struct, struct_size
+from bintriage.diff import diff_binaries, diff_bytes
+from bintriage.scan import BUILTIN_SIGNATURES, compile_pattern, load_signatures, scan
+from bintriage.structparse import load_definition, parse_struct, struct_size
 
 
 # diff

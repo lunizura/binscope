@@ -1,0 +1,761 @@
+{
+  "$defs": {
+    "analysis": {
+      "additionalProperties": true,
+      "description": "Capped analysis summary. Lists are truncated to a configurable row cap (50 by default), so a list's length is a lower bound; counts such as function_count report the uncapped total found, and notes explain anything skipped for size.",
+      "properties": {
+        "embedded": {
+          "items": {
+            "$ref": "#/$defs/embeddedCandidate"
+          },
+          "type": "array"
+        },
+        "encoded_strings": {
+          "items": {
+            "$ref": "#/$defs/encodedString"
+          },
+          "type": "array"
+        },
+        "function_count": {
+          "description": "Total heuristic candidates found, which may exceed len(functions) when the list is capped. Zero also when the scan was skipped; check functions_scanned.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "functions": {
+          "items": {
+            "$ref": "#/$defs/functionCandidate"
+          },
+          "type": "array"
+        },
+        "functions_heuristic": {
+          "const": true,
+          "description": "Always true in 1.0: function candidates come from a prologue-pattern heuristic, not a disassembler.",
+          "type": "boolean"
+        },
+        "functions_scanned": {
+          "description": "False when the heuristic did not run (non-x86 architecture, or executable bytes over the summary cap).",
+          "type": "boolean"
+        },
+        "hashes": {
+          "$ref": "#/$defs/analysisHashes"
+        },
+        "notes": {
+          "description": "Why parts of the summary were skipped or limited. Wording is not stable.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "hashes",
+        "functions",
+        "function_count",
+        "functions_scanned",
+        "functions_heuristic",
+        "encoded_strings",
+        "embedded",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "analysisHashes": {
+      "additionalProperties": true,
+      "properties": {
+        "export_hash": {
+          "description": "MD5 of the export name list, or null when there are no exports.",
+          "pattern": "^[0-9a-f]{32}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "impfuzzy": {
+          "description": "Fuzzy import hash, or null when there are no imports.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "section_hash": {
+          "description": "MD5 over per-section name/hash lines, or null when there are no sections.",
+          "pattern": "^[0-9a-f]{32}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ssdeep": {
+          "description": "ssdeep fuzzy hash, or null when skipped for size in the summary (see analysis.notes).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tlsh": {
+          "description": "TLSH hash. Null in 1.0, where TLSH is not implemented; see tlsh_supported.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tlsh_supported": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ssdeep",
+        "impfuzzy",
+        "export_hash",
+        "section_hash",
+        "tlsh",
+        "tlsh_supported"
+      ],
+      "type": "object"
+    },
+    "architectureSlice": {
+      "additionalProperties": true,
+      "description": "One slice of a fat Mach-O binary.",
+      "properties": {
+        "arch": {
+          "type": "string"
+        },
+        "imports": {
+          "items": {
+            "$ref": "#/$defs/import"
+          },
+          "type": "array"
+        },
+        "offset": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sections": {
+          "items": {
+            "$ref": "#/$defs/section"
+          },
+          "type": "array"
+        },
+        "size": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "arch",
+        "offset",
+        "size",
+        "sections",
+        "imports"
+      ],
+      "type": "object"
+    },
+    "embeddedCandidate": {
+      "additionalProperties": true,
+      "description": "A structurally validated embedded-file candidate found by carving. Listing only; nothing is extracted. size_estimate/end_estimate are estimates.",
+      "properties": {
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "details": {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        "end_estimate": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "format": {
+          "type": "string"
+        },
+        "nested": {
+          "type": "boolean"
+        },
+        "offset": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "size_estimate": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "type": "string"
+        },
+        "validated": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "offset"
+      ],
+      "type": "object"
+    },
+    "encodedString": {
+      "additionalProperties": true,
+      "description": "A base64/hex blob that decodes to printable text. Heuristic: some entries may be coincidental.",
+      "properties": {
+        "decoded": {
+          "type": "string"
+        },
+        "decoded_length": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "decoded_strings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "depth": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "encoded": {
+          "type": "string"
+        },
+        "encoding": {
+          "type": "string"
+        },
+        "offset": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parent_offset": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "offset"
+      ],
+      "type": "object"
+    },
+    "functionCandidate": {
+      "additionalProperties": true,
+      "description": "Heuristic function-prologue candidate. confidence is a rough ranking in (0, 1], not a probability; size_estimate is the distance to the next candidate (or section end), not a measured function size.",
+      "properties": {
+        "arch": {
+          "type": "string"
+        },
+        "confidence": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "heuristic": {
+          "const": true,
+          "type": "boolean"
+        },
+        "offset": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pattern": {
+          "type": "string"
+        },
+        "prologue_length": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "size_estimate": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "offset",
+        "pattern",
+        "confidence",
+        "arch",
+        "prologue_length",
+        "heuristic",
+        "size_estimate"
+      ],
+      "type": "object"
+    },
+    "hashes": {
+      "additionalProperties": true,
+      "description": "Whole-file cryptographic hashes, lowercase hex. Always present, including for unknown or malformed files.",
+      "properties": {
+        "md5": {
+          "pattern": "^[0-9a-f]{32}$",
+          "type": "string"
+        },
+        "sha1": {
+          "pattern": "^[0-9a-f]{40}$",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "md5",
+        "sha1",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "import": {
+      "additionalProperties": true,
+      "properties": {
+        "functions": {
+          "description": "Imported function names; ordinal imports appear as \"ord<N>\". May be empty even when the library is really imported (ELF/Mach-O).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "library": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "library",
+        "functions"
+      ],
+      "type": "object"
+    },
+    "section": {
+      "additionalProperties": true,
+      "description": "One PE/ELF/Mach-O section. offset/size are file bytes; vaddr is the virtual address (an RVA for PE). flags is a subset of \"rwx\" in that order, \"-\" for a PE section with no r/w/x flags, or \"\" for Mach-O. entropy is present only when it was computed (in-file chunk of at least 512 bytes, within the scan budget), so its absence does not mean zero entropy.",
+      "properties": {
+        "entropy": {
+          "maximum": 8,
+          "minimum": 0,
+          "type": "number"
+        },
+        "flags": {
+          "pattern": "^[rwx-]*$",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "offset": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "size": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "description": "ELF section type id (sh_type).",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vaddr": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vsize": {
+          "description": "PE virtual size; may exceed size, the tail being zero-fill.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "offset",
+        "size"
+      ],
+      "type": "object"
+    },
+    "segment": {
+      "additionalProperties": true,
+      "description": "ELF program header (type/flags are the raw numeric p_type/p_flags) or Mach-O segment (name/offset/size).",
+      "properties": {
+        "flags": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "offset": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "size": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "offset",
+        "size"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "urn:bintriage:report-schema:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "Payload emitted by `bintriage info --json` when schema_version is in the 1.x series (introduced at \"1.0\"). The required core is stable within 1.x; format-specific fields are conditional, and the extra/deep/format_extra/dotnet objects are open-ended. Consumers must ignore unknown fields. See docs/report-spec.md.",
+  "properties": {
+    "analysis": {
+      "$ref": "#/$defs/analysis"
+    },
+    "arch": {
+      "description": "Architecture name (for example \"x86-64\"). Conditional: absent for wasm/unknown/archive-style formats, null when explicitly unknown (for example a Java class), a comma-joined list of names for a fat Mach-O, or the raw numeric machine id for an ELF machine bintriage does not name.",
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ]
+    },
+    "architectures": {
+      "description": "Fat Mach-O only: one entry per architecture slice.",
+      "items": {
+        "$ref": "#/$defs/architectureSlice"
+      },
+      "type": "array"
+    },
+    "bits": {
+      "description": "32 or 64 for PE/ELF/Mach-O; null when explicitly unknown; absent when not applicable.",
+      "enum": [
+        32,
+        64,
+        null
+      ],
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "capabilities": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "description": "Capability group name -> imported function names that triggered it, spelled as they appear in the file. Group names are open-ended and may grow within 1.x. Presence is a heuristic signal, not proof the capability is used.",
+      "type": "object"
+    },
+    "deep": {
+      "additionalProperties": true,
+      "description": "Open-ended, capped deep dive for PE and ELF; empty object for other formats. Lists/strings may be truncated to keep the report bounded, in which case _capped is true. Keys and nested shapes may change within 1.x.",
+      "properties": {
+        "_capped": {
+          "description": "True when any list or string in this object was truncated to the report cap. Absence means nothing was truncated.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "directories": {
+      "description": "PE only: names of the data directories that are present (for example \"import\", \"tls\", \"clr\"). For per-directory RVA/size detail see deep.directories, which is a list of objects.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "dotnet": {
+      "additionalProperties": true,
+      "description": ".NET assembly detail when the file is a PE with a CLR header, otherwise null. A .NET file still reports format \"pe\" and format_extra null.",
+      "properties": {
+        "_capped": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "is_dotnet": {
+          "type": "boolean"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "endian": {
+      "description": "Byte order of the parsed header, when applicable.",
+      "enum": [
+        "little",
+        "big",
+        null
+      ],
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "entropy": {
+      "description": "Whole-file Shannon entropy in bits per byte, 0.0 to 8.0, rounded to 4 decimal places.",
+      "maximum": 8,
+      "minimum": 0,
+      "type": "number"
+    },
+    "entry_point": {
+      "description": "Entry point, whose meaning depends on format: an RVA for PE, a virtual address for ELF, and a file offset (LC_MAIN entryoff) for Mach-O. Null when the format has none or it was not found.",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "error": {
+      "description": "Present when a recognised format was truncated or malformed. Other format-specific fields may then be absent and sections/imports/exports empty. Wording is not stable.",
+      "type": "string"
+    },
+    "exports": {
+      "description": "Exported symbol names. Empty does not prove a file exports nothing (for example Mach-O and WASM exports are not listed here; WASM exports are in format_extra.exports).",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "extra": {
+      "additionalProperties": true,
+      "description": "Open-ended, format-specific deep dive (PE resources/rich header/TLS/delay imports/overlay; ELF symbols/relocations/notes/gnu_property; Mach-O load_commands/code_signature). Empty object when not applicable. Keys and nested shapes may change within 1.x; do not depend on them without checking presence.",
+      "type": "object"
+    },
+    "fat": {
+      "description": "Mach-O: true for a fat (universal) binary; see architectures.",
+      "type": "boolean"
+    },
+    "file": {
+      "description": "Path exactly as passed on the command line. Not canonicalised; may be relative and may no longer exist when the report is read.",
+      "type": "string"
+    },
+    "format": {
+      "description": "Open format identifier (pe, elf, macho, wasm, java-class, dex, zip, tar, gzip, xz, 7z, rar, archive, unknown, ...). New values may appear in 1.x minors; consumers must not reject unknown formats.",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "type": "string"
+    },
+    "format_extra": {
+      "additionalProperties": true,
+      "description": "Detail for WASM, Java class, DEX and archive formats, or null when none applies (including plain PE/ELF/Mach-O). When present, format names the sub-format; for WASM this object, not the top level, carries sections/imports/exports. Capped like deep, with _capped signalling truncation.",
+      "properties": {
+        "_capped": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string"
+        },
+        "size": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "hashes": {
+      "$ref": "#/$defs/hashes"
+    },
+    "hint_details": {
+      "description": "Stable structured hints; id is the contract, message is prose. hints[] mirrors messages for compatibility.",
+      "items": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "severity",
+          "message"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "hints": {
+      "description": "Human-readable packing heuristics. Wording is not stable; do not match on the text.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "image_base": {
+      "description": "PE preferred load address.",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "imphash": {
+      "description": "pefile-style import hash (lowercase MD5 hex), or null when the file has no imported functions to hash.",
+      "pattern": "^[0-9a-f]{32}$",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "imported_symbols": {
+      "description": "ELF undefined dynamic symbol names.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "imports": {
+      "description": "Imported libraries and their functions. For ELF and Mach-O the functions list is usually empty and the library name is the payload (ELF symbol names are in imported_symbols); for WASM the top-level list is empty and imports live in format_extra.imports.",
+      "items": {
+        "$ref": "#/$defs/import"
+      },
+      "type": "array"
+    },
+    "interpreter": {
+      "description": "ELF PT_INTERP interpreter path, or null when there is none.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "is_dll": {
+      "description": "PE: true when the DLL characteristic flag is set.",
+      "type": "boolean"
+    },
+    "kind": {
+      "const": "info",
+      "description": "Payload kind. Other commands emit their own kind and are not covered by this schema."
+    },
+    "libraries": {
+      "description": "ELF DT_NEEDED library names.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "limits": {
+      "additionalProperties": true,
+      "description": "Effective report limits (config can change output for same file).",
+      "type": "object"
+    },
+    "mitigations": {
+      "additionalProperties": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      },
+      "description": "Exploit-mitigation flags for PE (aslr/dep/cfg/seh) or ELF (pie/nx/relro/canary). Keys are format-specific and may grow; a null value means the flag could not be determined, which is different from false.",
+      "type": "object"
+    },
+    "pie": {
+      "description": "Mach-O: true when the PIE flag is set. (ELF reports PIE under mitigations.pie instead.)",
+      "type": "boolean"
+    },
+    "schema_version": {
+      "description": "Report schema version, \"MAJOR.MINOR\". This schema accepts the whole 1.x series: a minor bump is additive only (new optional fields, new enum values, new keys in open-ended objects), so a 1.x payload with a higher minor version still validates here once unknown fields are ignored. A different major version needs its own schema.",
+      "pattern": "^1\\.[0-9]+$",
+      "type": "string"
+    },
+    "sections": {
+      "description": "Top-level section list for PE/ELF/Mach-O; empty for other formats (WASM/Java/DEX/archive detail lives in format_extra).",
+      "items": {
+        "$ref": "#/$defs/section"
+      },
+      "type": "array"
+    },
+    "segments": {
+      "description": "ELF program headers or Mach-O segments, when parsed. Item shape differs by format; see the spec.",
+      "items": {
+        "$ref": "#/$defs/segment"
+      },
+      "type": "array"
+    },
+    "signatures_version": {
+      "description": "Built-in signature ruleset revision used for provenance.",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "size": {
+      "description": "File size in bytes.",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "subsystem": {
+      "description": "PE subsystem name (for example \"windows-console\"), or the raw numeric subsystem id when bintriage does not name it.",
+      "type": [
+        "string",
+        "integer"
+      ]
+    },
+    "timestamp": {
+      "description": "PE COFF TimeDateStamp, seconds since the Unix epoch. Frequently zero or forged; do not treat as a trustworthy build time.",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "tool": {
+      "additionalProperties": true,
+      "properties": {
+        "name": {
+          "const": "bintriage"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "type": "object"
+    },
+    "type": {
+      "description": "ELF or Mach-O file type name (for example \"executable\", \"shared-object\", \"dylib\"), or the raw numeric type id when bintriage does not name it.",
+      "type": [
+        "string",
+        "integer"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "hint_details",
+    "tool",
+    "kind",
+    "file",
+    "size",
+    "entropy",
+    "hashes",
+    "imphash",
+    "hints",
+    "capabilities",
+    "format",
+    "sections",
+    "imports",
+    "exports",
+    "extra",
+    "deep",
+    "format_extra",
+    "dotnet",
+    "analysis"
+  ],
+  "title": "bintriage info report, schema version 1.x",
+  "type": "object"
+}

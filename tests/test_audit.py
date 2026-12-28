@@ -9,20 +9,20 @@ import time
 
 import pytest
 
-from binscope.analysis import (categorise, entropy_windows, extract_strings,
+from bintriage.analysis import (categorise, entropy_windows, extract_strings,
                                hexdump, packing_hints)
-from binscope.analysis_extra import (detect_string_language, entropy_series,
+from bintriage.analysis_extra import (detect_string_language, entropy_series,
                                      series_to_json, xor_bruteforce)
-from binscope.cli import main
-from binscope.diff import diff_bytes
-from binscope.elf_macho_extra import elf_relocations
-from binscope.extra import collect_extra
-from binscope.formats import parse, parse_elf, parse_macho, parse_pe
-from binscope.pe_extra import parse_rich_header
-from binscope.report import build_report
-from binscope.scan import compile_pattern, load_signatures, scan
-from binscope.structparse import parse_struct, struct_size
-from binscope.yara_lite import YaraLiteError, match_rules, parse_yara_rules
+from bintriage.cli import main
+from bintriage.diff import diff_bytes
+from bintriage.elf_macho_extra import elf_relocations
+from bintriage.extra import collect_extra
+from bintriage.formats import parse, parse_elf, parse_macho, parse_pe
+from bintriage.pe_extra import parse_rich_header
+from bintriage.report import build_report
+from bintriage.scan import compile_pattern, load_signatures, scan
+from bintriage.structparse import parse_struct, struct_size
+from bintriage.yara_lite import YaraLiteError, match_rules, parse_yara_rules
 
 
 # --------------------------------------------------------------------- PE
@@ -121,7 +121,7 @@ def test_elf_huge_dynsym_and_dynamic_sizes(elf_bytes):
 
 def test_elf_object_exports_included(elf_bytes):
     # Turn 'main' (defined FUNC) into a defined OBJECT: readelf lists it
-    # as an export, so binscope should too.
+    # as an export, so bintriage should too.
     data = bytearray(elf_bytes)
     dynsym = next(s for s in parse_elf(elf_bytes)["sections"]
                   if s["name"] == ".dynsym")
@@ -392,7 +392,7 @@ def test_cli_errors_are_exit_2_not_tracebacks(tmp_path, capsys):
     assert main(["strings", "-n", "-1", str(target)]) == 2
     assert main(["entropy", "--window", "-5", str(target)]) == 2
     assert main(["hexdump", "--offset", "-16", str(target)]) == 2
-    assert main(["info", "/nonexistent-binscope-audit"]) == 2
+    assert main(["info", "/nonexistent-bintriage-audit"]) == 2
 
 
 def test_cli_report_default_name_no_traversal(pe_bytes, tmp_path, monkeypatch):
@@ -402,8 +402,8 @@ def test_cli_report_default_name_no_traversal(pe_bytes, tmp_path, monkeypatch):
     target = sub / "sample.exe"
     target.write_bytes(pe_bytes)
     assert main(["--no-color", "report", str(target)]) == 0
-    assert (tmp_path / "sample-binscope.html").exists()
-    assert not (sub / "sample-binscope.html").exists()
+    assert (tmp_path / "sample-bintriage.html").exists()
+    assert not (sub / "sample-bintriage.html").exists()
 
 
 # -------------------------------------------------------------------- yara

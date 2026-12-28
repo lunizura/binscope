@@ -1,7 +1,7 @@
 """Extra format parsers: WebAssembly, Java .class, Android DEX, .NET, archives.
 
 Pure-stdlib (``struct``/``zlib`` only), in the same plain-dict /
-JSON-serialisable style as :mod:`binscope.formats`.  This module is
+JSON-serialisable style as :mod:`bintriage.formats`.  This module is
 *additive*: nothing here is wired into the CLI/report yet, the coordinator
 integrates it later through this API:
 
@@ -708,7 +708,7 @@ def detect_dotnet(pe_data_or_parsed) -> dict:
     """Detect a .NET (CLR) assembly inside a PE.
 
     Accepts raw PE ``bytes`` (full metadata walk) or a parsed-PE dict as
-    returned by :func:`binscope.formats.parse_pe` (only its
+    returned by :func:`bintriage.formats.parse_pe` (only its
     ``directories`` list is available then, so the result is limited to
     ``is_dotnet``).  A dict carrying raw bytes under ``"data"``/``"_data"``
     gets the full walk.
@@ -921,7 +921,7 @@ def detect_format_extra(data) -> str | None:
 
     Returns ``"wasm"``, ``"java-class"``, ``"dex"``, ``"zip"``, ``"tar"``,
     ``"gzip"``, ``"xz"``, ``"7z"`` or ``"rar"``.  PE/ELF/Mach-O stay with
-    :func:`binscope.formats.detect` (a .NET assembly is still a PE; use
+    :func:`bintriage.formats.detect` (a .NET assembly is still a PE; use
     :func:`detect_dotnet` for that).
     """
     raw = _as_bytes(data)

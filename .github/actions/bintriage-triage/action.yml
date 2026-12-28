@@ -1,0 +1,301 @@
+# Nested composite action: referenced by full path
+# (lunizura/bintriage/.github/actions/bintriage-triage@<ref>). It is NOT
+# listed on the GitHub Marketplace — Marketplace requires a single
+# action.yml at a public repository's root; sub-folder actions are
+# usable but not listed. The branding block alone does not list it.
+# See docs/ci-triage.md.
+name: bintriage triage
+description: >-
+  Triage binaries with bintriage in CI: per-file `info --json` and HTML
+  report, a step-summary table, an uploaded artifact, and an optional
+  per-file packing-hints gate. Nothing is executed; bintriage only parses.
+author: Muhammad Izzul Islam
+
+branding:
+  icon: search
+  color: purple
+
+inputs:
+  files:
+    description: >-
+      Binaries to triage, one path or glob pattern per line (comma
+      separated also works). Globs are recursive, so `dist/**/*.dll`
+      matches at any depth. A pattern that matches nothing fails the
+      step, so a typo cannot silently skip triage.
+    required: true
+  max-hints:
+    description: >-
+      Optional gate: fail the job if any single file has more than this
+      many packing/obfuscation hints (the `hints` list in
+      `bintriage info --json`). Empty (the default) means report only,
+      never fail on hints. Reports and the artifact are still produced
+      before the gate fails the job. Caveat: a legitimately UPX-packed
+      binary stacks several hints at once (high entropy, packer section
+      name, few imports), so a low threshold fails intentional packing
+      every run — calibrate above your normal build, see
+      docs/ci-triage.md.
+    required: false
+    default: ""
+  python-version:
+    description: Python version for actions/setup-python (bintriage needs 3.10+).
+    required: false
+    default: "3.12"
+  output-dir:
+    description: Directory the JSON/HTML reports and manifest.json are written to.
+    required: false
+    default: bintriage-triage-reports
+  artifact-name:
+    description: Name of the uploaded artifact containing the reports.
+    required: false
+    default: bintriage-triage
+
+outputs:
+  report-dir:
+    description: Directory containing the per-file JSON/HTML reports and manifest.json.
+    value: ${{ steps.triage.outputs.report-dir }}
+  file-count:
+    description: Number of files successfully triaged.
+    value: ${{ steps.triage.outputs.file-count }}
+  total-hints:
+    description: Total packing/obfuscation hints across all triaged files.
+    value: ${{ steps.triage.outputs.total-hints }}
+  hints-exceeded:
+    description: "'true' if a file exceeded max-hints, otherwise 'false'."
+    value: ${{ steps.triage.outputs.hints-exceeded }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    # Install from this action's own repository checkout (the ref the
+    # caller pinned), not from PyPI: the bintriage version you get is
+    # exactly the one in that checkout. github.action_path is
+    # <repo>/.github/actions/bintriage-triage, so the repo root is
+    # three levels up.
+    #
+    # Every Python invocation in this action uses `python -I`
+    # (isolated mode): the caller's working directory, PYTHONPATH /
+    # other PYTHON* environment variables, and the user site-packages
+    # are kept off sys.path. Without it, a `bintriage.py`, `json.py` or
+    # similar file in the consumer repo being triaged could shadow the
+    # installed bintriage or the standard library and run instead.
+    - name: Install bintriage from the action repository
+      shell: bash
+      env:
+        BINTRIAGE_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        repo_root="$(cd "$BINTRIAGE_ACTION_PATH/../../.." && pwd)"
+        if [ ! -f "$repo_root/pyproject.toml" ]; then
+          echo "::error::bintriage: no pyproject.toml at $repo_root — the action must run from a bintriage repository checkout"
+          exit 1
+        fi
+        python -I -m pip install --disable-pip-version-check "$repo_root"
+        python -I -m bintriage --version
+
+    # Inputs reach the script through env vars, never through ${{ }}
+    # interpolation inside run:, so a crafted file name or pattern
+    # cannot inject shell/Python code.
+    - name: Triage binaries with bintriage
+      id: triage
+      shell: bash
+      env:
+        INPUT_FILES: ${{ inputs.files }}
+        INPUT_MAX_HINTS: ${{ inputs.max-hints }}
+        INPUT_OUTPUT_DIR: ${{ inputs.output-dir }}
+      run: |
+        python -I - <<'PY'
+        import glob
+        import html
+        import json
+        import os
+        import re
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        def clean(text):
+            # Strip control chars: untrusted filenames/hints must not
+            # inject workflow commands (::add-mask:: etc.) or summary lines.
+            return re.sub(r"[\x00-\x1f\x7f]", "?", str(text))
+        def md(text):
+            return html.escape(clean(text), quote=False).replace("|", "\\|").replace("`", "'")
+        def cmd_error(text):
+            return clean(text).replace("%", "%25")
+
+        raw_max = os.environ.get("INPUT_MAX_HINTS", "").strip()
+        max_hints = None
+        if raw_max:
+            try:
+                max_hints = int(raw_max)
+            except ValueError:
+                print(f"::error::bintriage: max-hints must be a non-negative integer, got {cmd_error(repr(raw_max))}")
+                sys.exit(1)
+            if max_hints < 0:
+                print(f"::error::bintriage: max-hints must be a non-negative integer, got {max_hints}")
+                sys.exit(1)
+
+        output_dir = Path(os.environ.get("INPUT_OUTPUT_DIR") or "bintriage-triage-reports")
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        def expand(pattern):
+            if any(c in pattern for c in "*?["):
+                return sorted(p for p in glob.glob(pattern, recursive=True)
+                              if os.path.isfile(p))
+            return [pattern] if os.path.isfile(pattern) else []
+
+        patterns = [p.strip() for p in
+                    os.environ.get("INPUT_FILES", "").replace(",", "\n").splitlines()
+                    if p.strip()]
+        matched, unmatched = [], []
+        for pattern in patterns:
+            hits = expand(pattern)
+            if not hits and " " in pattern:
+                # Fall back to a space-separated list on one line.
+                hits = [h for token in pattern.split() for h in expand(token)]
+            if hits:
+                matched.extend(hits)
+            else:
+                unmatched.append(pattern)
+
+        files, seen = [], set()
+        for path in matched:
+            key = os.path.realpath(path)
+            if key not in seen:
+                seen.add(key)
+                files.append(path)
+
+        errors = [f"no file matched pattern: {p}" for p in unmatched]
+        if not files:
+            errors.append("no files to triage (check the `files` input)")
+
+        # A consumer repo's .bintriage.json must not change CI output.
+        # Subprocesses also run with -I (below), so PYTHONPATH etc. in
+        # this environment cannot shadow the installed bintriage either.
+        env = {**os.environ, "BINTRIAGE_NO_CONFIG": "1", "NO_COLOR": "1"}
+        rows, total_hints, exceeded = [], 0, False
+        for index, path in enumerate(files, 1):
+            stem = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(path).name).strip("-") or "binary"
+            base = f"{index:03d}-{stem}"
+            json_name, html_name = f"{base}.json", f"{base}.html"
+            info = subprocess.run(
+                [sys.executable, "-I", "-m", "bintriage", "--no-color", "info", "--json", path],
+                capture_output=True, text=True, env=env)
+            if info.returncode != 0:
+                errors.append(f"bintriage info failed for {path}: "
+                              f"{(info.stderr or info.stdout).strip()}")
+                continue
+            try:
+                payload = json.loads(info.stdout)
+            except json.JSONDecodeError as exc:
+                errors.append(f"bintriage info returned invalid JSON for {path}: {exc}")
+                continue
+            (output_dir / json_name).write_text(info.stdout, encoding="utf-8")
+            report = subprocess.run(
+                [sys.executable, "-I", "-m", "bintriage", "--no-color", "report",
+                 path, "-o", str(output_dir / html_name)],
+                capture_output=True, text=True, env=env)
+            if report.returncode != 0:
+                errors.append(f"bintriage report failed for {path}: "
+                              f"{(report.stderr or report.stdout).strip()}")
+                html_name = None
+            hints = payload.get("hints") or []
+            total_hints += len(hints)
+            if max_hints is not None and len(hints) > max_hints:
+                exceeded = True
+            rows.append({
+                "file": path,
+                "format": payload.get("format"),
+                "size": payload.get("size"),
+                "entropy": payload.get("entropy"),
+                "hint_count": len(hints),
+                "hints": hints,
+                "sha256": (payload.get("hashes") or {}).get("sha256"),
+                "json": json_name,
+                "report": html_name,
+            })
+            print(f"{clean(path)}: format={payload.get('format')} "
+                  f"size={payload.get('size')} entropy={payload.get('entropy')} "
+                  f"hints={len(hints)}")
+
+        manifest = {
+            "tool": "bintriage",
+            "max_hints": max_hints,
+            "hints_exceeded": exceeded,
+            "total_hints": total_hints,
+            "files": rows,
+            "errors": errors,
+        }
+        (output_dir / "manifest.json").write_text(
+            json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+        summary = ["## bintriage triage", ""]
+        if rows:
+            summary += ["| File | Format | Size (bytes) | Entropy | Hints | SHA-256 |",
+                        "| --- | --- | ---: | ---: | ---: | --- |"]
+            for row in rows:
+                size = f"{row['size']:,}" if isinstance(row["size"], int) else "?"
+                entropy = (f"{row['entropy']:.2f}"
+                           if isinstance(row["entropy"], (int, float)) else "?")
+                sha = (row["sha256"] or "")[:16]
+                summary.append(
+                    f"| `{md(row['file'])}` | {md(row['format'])} | {size} | "
+                    f"{entropy} | {row['hint_count']} | `{sha}` |")
+            summary.append("")
+            for row in rows:
+                if row["hints"]:
+                    summary.append(f"**`{md(row['file'])}`** hints:")
+                    summary += [f"- {md(hint)}" for hint in row["hints"]]
+                    summary.append("")
+        if max_hints is None:
+            summary.append("max-hints gate: off (report only).")
+        elif exceeded:
+            summary.append(f"**max-hints gate: FAILED** — at least one file has "
+                           f"more than {max_hints} hint(s).")
+        else:
+            summary.append(f"max-hints gate: passed (no file over {max_hints} hint(s)).")
+        if errors:
+            summary += ["", "**Errors:**"] + [f"- {md(e)}" for e in errors]
+        summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+        if summary_path:
+            with open(summary_path, "a", encoding="utf-8") as fh:
+                fh.write("\n".join(summary) + "\n")
+
+        output_path = os.environ.get("GITHUB_OUTPUT")
+        if output_path:
+            with open(output_path, "a", encoding="utf-8") as fh:
+                fh.write(f"report-dir={output_dir}\n")
+                fh.write(f"file-count={len(rows)}\n")
+                fh.write(f"total-hints={total_hints}\n")
+                fh.write(f"hints-exceeded={'true' if exceeded else 'false'}\n")
+
+        # Threshold failure is enforced by the gate step below, after
+        # the artifact upload; processing errors fail here directly.
+        for error in errors:
+            print(f"::error::bintriage: {cmd_error(error)}")
+        if exceeded:
+            print(f"::warning::bintriage: a file exceeded max-hints={max_hints}; "
+                  "the gate step will fail the job after uploading reports")
+        sys.exit(1 if errors else 0)
+        PY
+
+    - name: Upload bintriage reports
+      if: ${{ always() }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.output-dir }}
+        if-no-files-found: warn
+
+    - name: Enforce max-hints threshold
+      if: ${{ always() && steps.triage.outputs.hints-exceeded == 'true' }}
+      shell: bash
+      env:
+        INPUT_MAX_HINTS: ${{ inputs.max-hints }}
+      run: |
+        echo "::error::bintriage: at least one file exceeded max-hints=$INPUT_MAX_HINTS (see the step summary and the uploaded reports)"
+        exit 1

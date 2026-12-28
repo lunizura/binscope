@@ -1,4 +1,4 @@
-"""Deeper ELF / Mach-O details beyond :mod:`binscope.formats`.
+"""Deeper ELF / Mach-O details beyond :mod:`bintriage.formats`.
 
 Pure functions on ``bytes`` returning plain JSON-serialisable dicts, in the
 same style as ``formats.py``.  Every public function degrades gracefully on
@@ -72,7 +72,7 @@ _SYM_TYPES = {0: "notype", 1: "object", 2: "func", 3: "section", 4: "file",
 _SYM_BINDS = {0: "local", 1: "global", 2: "weak", 10: "gnu_unique"}
 _SYM_VISIBILITY = {0: "default", 1: "internal", 2: "hidden", 3: "protected"}
 
-# Relocation type names for the architectures binscope users meet most.
+# Relocation type names for the architectures bintriage users meet most.
 # Anything else falls back to "R_<id>" (the numeric id is always included).
 _RELOC_NAMES = {
     62: {0: "R_X86_64_NONE", 1: "R_X86_64_64", 2: "R_X86_64_PC32",

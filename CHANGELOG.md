@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.4.0 — unreleased (local)
+
+Renamed from **binscope** to **bintriage** (Microsoft BinScope
+collision); `binscope` CLI kept as deprecated alias, legacy config
+fallback. Spec-first flagship pass:
+
+- `info --json` and selected object payloads carry `schema_version: "1.0"`;
+  documented in `docs/report-spec.md` with machine-readable
+  `docs/schema/bintriage-report-v1.schema.json`, validated in tests.
+- Golden corpus: deterministic synthetic PE/ELF/Mach-O/WASM samples with
+  exact expected JSON in `tests/golden/` (`examples/make_golden.py`).
+- Built-in signatures moved to editable `src/bintriage/data/signatures.json`
+  (same format as user signature files; shipped in the wheel).
+- GitHub Action `.github/actions/bintriage-triage` for CI triage of release
+  binaries (JSON+HTML artifacts, optional per-file `max-hints` gate).
+- Static demo page `docs/demo.html` with generated sample report.
+- PyPI name check documented in `docs/pypi-name.md` (2026-12-28).
+
 ## 0.3.0 — 2026-12-12
 
 Formats + analysis + audit release. Still zero dependencies.
@@ -30,7 +48,7 @@ Formats + analysis + audit release. Still zero dependencies.
   alternatives error clearly).
 - CLI: `diff --html` report, shell `completions` (bash/zsh/fish),
   generated `man` page, global `--quiet`/`--verbose`, config file
-  (`./.binscope.json` or `~/.config/binscope/config.json`) for
+  (`./.bintriage.json` or `~/.config/bintriage/config.json`) for
   json/no-color/quiet/verbose defaults and summary limits. `info --json`
   gains capped `deep`, `format_extra`/`dotnet` and `analysis` keys;
   ssdeep/function summary work is capped on large files with a note

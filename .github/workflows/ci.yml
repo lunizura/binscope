@@ -56,24 +56,41 @@ jobs:
       - name: Smoke test CLI
         shell: bash
         env:
-          BINSCOPE_NO_CONFIG: "1"
+          BINTRIAGE_NO_CONFIG: "1"
         run: |
           python examples/make_samples.py /tmp/samples
-          binscope info /tmp/samples/sample.exe
-          binscope info /tmp/samples/sample.elf --json > /dev/null
-          binscope scan /tmp/samples/sample.exe
-          binscope report /tmp/samples/sample.exe -o /tmp/report.html
-          binscope diff /tmp/samples/sample.exe /tmp/samples/sample.exe --html /tmp/diff.html
-          binscope fuzzy /tmp/samples/sample.exe /tmp/samples/sample.elf
-          binscope functions /tmp/samples/sample.exe
-          binscope carve /tmp/samples/sample.exe || true
+          bintriage info /tmp/samples/sample.exe
+          bintriage info /tmp/samples/sample.elf --json > /dev/null
+          bintriage scan /tmp/samples/sample.exe
+          bintriage report /tmp/samples/sample.exe -o /tmp/report.html
+          bintriage diff /tmp/samples/sample.exe /tmp/samples/sample.exe --html /tmp/diff.html
+          bintriage fuzzy /tmp/samples/sample.exe /tmp/samples/sample.elf
+          bintriage functions /tmp/samples/sample.exe
+          bintriage carve /tmp/samples/sample.exe || true
           python -m zipfile -c /tmp/bundle.zip README.md
-          binscope archive /tmp/bundle.zip
-          binscope info /tmp/bundle.zip
+          bintriage archive /tmp/bundle.zip
+          bintriage info /tmp/bundle.zip
           printf 'rule demo { strings: $a = /h.llo/ condition: #a >= 1 }' > /tmp/rules.yar
-          binscope yara /tmp/rules.yar /tmp/samples/sample.exe || true
-          binscope completions bash > /dev/null
-          binscope completions zsh > /dev/null
-          binscope completions fish > /dev/null
-          binscope man > /dev/null
-          binscope --quiet info /tmp/samples/sample.exe
+          bintriage yara /tmp/rules.yar /tmp/samples/sample.exe || true
+          bintriage completions bash > /dev/null
+          bintriage completions zsh > /dev/null
+          bintriage completions fish > /dev/null
+          bintriage man > /dev/null
+          bintriage --quiet info /tmp/samples/sample.exe
+
+  dogfood-action:
+    name: dogfood bintriage-triage action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - run: python examples/make_samples.py /tmp/samples
+      - uses: ./.github/actions/bintriage-triage
+        with:
+          files: /tmp/samples/sample.exe
+          max-hints: "10"

@@ -1,4 +1,4 @@
-# binscope audit — v0.3 workstream A (2026-12-12)
+# bintriage audit — v0.3 workstream A (2026-12-12)
 
 Scope: existing parsers/analysis (`formats`, `pe_extra`, `elf_macho_extra`,
 `yara_lite`, `analysis`, `analysis_extra`, `diff`, `scan`, `structparse`,
@@ -31,7 +31,7 @@ for one PE-offset bug in `formats_extra` (below).
 
 - ELF sections/entry/`DT_NEEDED`/interpreter/dynamic imports matched
   `readelf` exactly on all 65 files (only difference: readelf displays
-  the null section's name as `NULL`, binscope as `""`).
+  the null section's name as `NULL`, bintriage as `""`).
 - ELF exports did **not** match: only `STT_FUNC` symbols were reported,
   missing OBJECT/NOTYPE/IFUNC/TLS exports (32/65 files; e.g. libc
   version symbols, C++ vtables). Fixed; exports now match `readelf`
@@ -69,7 +69,7 @@ for one PE-offset bug in `formats_extra` (below).
 3. **Terminal escape injection in CLI output**: section/import/string
    names containing ESC sequences were printed raw (colour, OSC
    hyperlink/clipboard, title, screen-clear). All text output is now
-   sanitised; binscope's own colours go through placeholders so even
+   sanitised; bintriage's own colours go through placeholders so even
    SGR sequences from the file are stripped. JSON output was already
    safe. Error messages sanitised too.
 4. **Regex DoS in string categorisation**: the email pattern
