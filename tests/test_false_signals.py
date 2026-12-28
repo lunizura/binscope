@@ -242,3 +242,25 @@ def test_imphash_named_imports_unchanged():
     info = _imports("KERNEL32.dll", ["CreateFileA", "ReadFile"])
     assert imphash(info) == hashlib.md5(
         b"kernel32.createfilea,kernel32.readfile").hexdigest()
+
+
+def test_hint_details_stable_ids_and_severities():
+    from bintriage.analysis import packing_hint_details
+    # packer names other than UPX must not fall through to a generic id
+    for packer in ("upx", "aspack", "themida", "vmp", "enigma", "mpress", "petite"):
+        info = _pe_info(sections=[{"name": packer.upper() + "0", "flags": "rx",
+                                   "offset": 0, "size": 16}])
+        details = packing_hint_details(info, LOW_ENTROPY_DATA, overall_entropy=2.0)
+        assert {"id": "packer-section-name", "severity": "warning",
+                "message": f"section name suggests packer: {packer}"} in details
+    # mostly-zero section is info, not overlay, not warning
+    data = b"\x00" * 4096
+    info = _pe_info(sections=[{"name": ".data", "flags": "rw", "offset": 0, "size": 4096}])
+    details = packing_hint_details(info, data, overall_entropy=0.0)
+    assert [d["id"] for d in details] == ["mostly-zero-section"]
+    assert details[0]["severity"] == "info"
+    # entropy severities
+    hi = packing_hint_details(_pe_info(), LOW_ENTROPY_DATA, overall_entropy=7.9)
+    assert hi[0]["id"] == "high-entropy-overall" and hi[0]["severity"] == "warning"
+    mid = packing_hint_details(_pe_info(), LOW_ENTROPY_DATA, overall_entropy=7.0)
+    assert mid[0]["id"] == "high-entropy-overall" and mid[0]["severity"] == "info"

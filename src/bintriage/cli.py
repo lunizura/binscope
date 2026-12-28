@@ -19,7 +19,7 @@ import sys
 
 from . import __version__
 from .analysis import (_iter_strings, capabilities, entropy, entropy_windows,
-                       extract_strings, hashes, hexdump, imphash, packing_hints)
+                       extract_strings, hashes, hexdump, imphash, packing_hint_details)
 from .analysis_extra import detect_string_language, entropy_series, series_to_csv, xor_bruteforce
 from .analysis_v3 import (carve_embedded, export_hash, find_encoded_strings,
                           find_functions, find_functions_in_info, fuzzy_diff,
@@ -429,19 +429,6 @@ def _analysis_lines(analysis: dict) -> list[str]:
 
 
 
-_HINT_IDS = [
-    ("imported functions", "few-imports-packed"), ("entropy", "high-entropy"),
-    ("packed", "packing-heuristic"),
-    ("UPX", "packer-marker"), ("writable", "writable-executable"),
-    ("overlay", "overlay"), ("import", "import-anomaly"),
-]
-def _hint_details(hints):
-    """Stable structured form of prose hints (schema 1.0 hint_details)."""
-    out=[]
-    for h in hints:
-        hid=next((i for k,i in _HINT_IDS if k.lower() in h.lower()), "heuristic-note")
-        out.append({"id": hid, "severity": "info", "message": h})
-    return out
 
 def _provenance():
     return {"tool": {"name": "bintriage", "version": __version__},
@@ -462,7 +449,8 @@ def cmd_info(args) -> int:
                 "bits": None, "sections": [], "imports": [],
                 "exports": [], "mitigations": {}}
         info.pop("fat", None)
-    hints = packing_hints(info, data, overall_entropy=overall)
+    hint_details = packing_hint_details(info, data, overall_entropy=overall)
+    hints = [h["message"] for h in hint_details]
     caps = capabilities(info)
     extra = collect_extra(data, info)
     deep = collect_deep(data, info)
@@ -476,7 +464,7 @@ def cmd_info(args) -> int:
     display_format = info.get("format", "unknown")
     if display_format == "unknown" and format_extra:
         display_format = format_extra.get("format", "unknown")
-    payload = {"schema_version": "1.0", "kind": "info", **_provenance(), "hint_details": _hint_details(hints), "file": args.file, "size": len(data), "entropy": round(overall, 4),
+    payload = {"schema_version": "1.0", "kind": "info", **_provenance(), "hint_details": hint_details, "file": args.file, "size": len(data), "entropy": round(overall, 4),
                "hashes": hashes(data), "imphash": imphash(info),
                "hints": hints, "capabilities": caps, **info,
                "format": display_format,

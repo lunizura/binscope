@@ -41,6 +41,11 @@ malformed files:
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `schema_version` | string | `"MAJOR.MINOR"`, currently `"1.0"` |
+| `kind` | string | Payload kind; this spec covers `"info"` |
+| `tool` | object | `{name: "bintriage", version}` provenance |
+| `signatures_version` | string | Built-in signature data version |
+| `limits` | object | Caps applied while producing the report |
+| `hint_details` | object[] | Stable `{id, severity, message}` hints; gate on id/severity, not prose |
 | `file` | string | Path exactly as passed on the command line; not canonicalised, may be relative, may not exist when read later. Treat as potentially sensitive (it can leak directory layout) before sharing a report |
 | `size` | integer ≥ 0 | File size in bytes |
 | `entropy` | number 0–8 | Whole-file Shannon entropy, bits per byte, rounded to 4 decimal places |

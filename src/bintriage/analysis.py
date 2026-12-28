@@ -221,7 +221,7 @@ def _looks_dotnet(info: dict, imports: list, total_funcs: int) -> bool:
     return False
 
 
-def packing_hints(info: dict, data, *, overall_entropy: float | None = None,
+def packing_hint_details(info: dict, data, *, overall_entropy: float | None = None,
                   is_dotnet: bool | None = None, context=None) -> list[str]:
     """Packing heuristics; also fills in per-section entropy in ``info``.
 
@@ -243,11 +243,13 @@ def packing_hints(info: dict, data, *, overall_entropy: float | None = None,
     for an assembly whose CLR directory or stub import is visible here.
     """
     hints = []
+    def add(hid, severity, message):
+        hints.append({"id": hid, "severity": severity, "message": message})
     overall = entropy(data) if overall_entropy is None else overall_entropy
     if overall > 7.2:
-        hints.append(f"very high overall entropy ({overall:.2f}) — likely packed/compressed/encrypted")
+        add("high-entropy-overall", "warning", f"very high overall entropy ({overall:.2f}) — likely packed/compressed/encrypted")
     elif overall > 6.8:
-        hints.append(f"high overall entropy ({overall:.2f}) — possibly packed or media-heavy")
+        add("high-entropy-overall", "info", f"high overall entropy ({overall:.2f}) — possibly packed or media-heavy")
     # Bound total section-entropy work: overlapping sections in a crafted
     # header could otherwise each re-scan the whole file.  Identical
     # ranges are cached; past the byte budget, sections are skipped.
@@ -274,11 +276,11 @@ def packing_hints(info: dict, data, *, overall_entropy: float | None = None,
                 continue
             s["entropy"] = round(e, 4)
             if e > 7.4 and "x" in s.get("flags", ""):
-                hints.append(f"executable section {s.get('name','')} entropy {e:.2f} — packed code?")
+                add("high-entropy-executable-section", "warning", f"executable section {s.get('name','')} entropy {e:.2f} — packed code?")
             elif e > 7.6:
-                hints.append(f"section {s.get('name','')} entropy {e:.2f} — compressed/encrypted data?")
+                add("high-entropy-section", "info", f"section {s.get('name','')} entropy {e:.2f} — compressed/encrypted data?")
             if fresh and _count_zero(data, offset, offset + chunk_len) / chunk_len > 0.9:
-                hints.append(f"section {s.get('name','')} is >90% zeros — overlay/bss-like")
+                add("mostly-zero-section", "info", f"section {s.get('name','')} is >90% zeros — overlay/bss-like")
     # Corroborating signals for the few-imports hint (see docstring).
     # Section entropies read here include the ones computed above.
     corroborators: list[str] = []
@@ -307,16 +309,21 @@ def packing_hints(info: dict, data, *, overall_entropy: float | None = None,
                 corroborate(f"high-entropy section {name or '(unnamed)'} "
                             f"({section_entropy:.2f})")
     for packer in packers_found:
-        hints.append(f"section name suggests packer: {packer}")
+        add("packer-section-name", "warning", f"section name suggests packer: {packer}")
     imports = info.get("imports", [])
     total_funcs = sum(len(i.get("functions", [])) for i in imports)
     dotnet = bool(is_dotnet) or bool(_context_is_dotnet(context)) \
         or _looks_dotnet(info, imports, total_funcs)
     if info.get("format") == "pe" and total_funcs and total_funcs < 10 \
             and corroborators and not dotnet:
-        hints.append(f"only {total_funcs} imported functions, combined with "
+        add("few-imports-packed", "warning", f"only {total_funcs} imported functions, combined with "
                      f"{'; '.join(corroborators)} — typical of packed binaries")
     return hints
+
+
+def packing_hints(info: dict, data, **kwargs) -> list[str]:
+    """Prose form of packing_hint_details (messages only, same order)."""
+    return [h["message"] for h in packing_hint_details(info, data, **kwargs)]
 
 
 # ---------------------------------------------------------------- strings --

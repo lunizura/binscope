@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 — unreleased (local)
+## 0.4.0 — 2026-12-28
 
 Renamed from **binscope** to **bintriage** (Microsoft BinScope
 collision); `binscope` CLI kept as deprecated alias, legacy config

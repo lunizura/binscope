@@ -1,3 +1,5 @@
+# Historical audit (v0.3 era; superseded by docs/proof-corpus.md and docs/fuzzing.md)
+
 # bintriage audit — v0.3 workstream A (2026-12-12)
 
 Scope: existing parsers/analysis (`formats`, `pe_extra`, `elf_macho_extra`,

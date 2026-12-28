@@ -111,6 +111,7 @@ pip install git+https://github.com/lunizura/bintriage   # or: pipx install .
 bintriage info game.exe
 bintriage report game.exe            # -> game-bintriage.html
 bintriage strings game.dll --category url
+bintriage compare old.json new.json  # CI regression gate: format/mitigation/RWX
 bintriage diff old.dll new.dll --html diff.html   # what did the patch change?
 bintriage scan game.exe -p "55 48 89 E5 ?? ??"
 bintriage yara rules.yar game.exe     # YARA-lite subset

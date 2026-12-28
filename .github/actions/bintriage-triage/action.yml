@@ -26,14 +26,23 @@ inputs:
   max-hints:
     description: >-
       Optional gate: fail the job if any single file has more than this
-      many packing/obfuscation hints (the `hints` list in
-      `bintriage info --json`). Empty (the default) means report only,
+      many warning-severity hints (`hint_details` in
+      `bintriage info --json`; info-severity noise such as
+      mostly-zero sections never counts). Empty (the default) means report only,
       never fail on hints. Reports and the artifact are still produced
       before the gate fails the job. Caveat: a legitimately UPX-packed
       binary stacks several hints at once (high entropy, packer section
       name, few imports), so a low threshold fails intentional packing
       every run — calibrate above your normal build, see
       docs/ci-triage.md.
+    required: false
+    default: ""
+  baseline:
+    description: >-
+      Optional path to a baseline `info --json` report. When set and
+      exactly one file is triaged, `bintriage compare baseline new`
+      runs and fails the job on format change, lost mitigation, or a
+      new writable+executable section.
     required: false
     default: ""
   python-version:
@@ -67,7 +76,7 @@ runs:
   using: composite
   steps:
     - name: Set up Python
-      uses: actions/setup-python@v5
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ inputs.python-version }}
 
@@ -106,6 +115,7 @@ runs:
       env:
         INPUT_FILES: ${{ inputs.files }}
         INPUT_MAX_HINTS: ${{ inputs.max-hints }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_OUTPUT_DIR: ${{ inputs.output-dir }}
       run: |
         python -I - <<'PY'
@@ -204,15 +214,18 @@ runs:
                               f"{(report.stderr or report.stdout).strip()}")
                 html_name = None
             hints = payload.get("hints") or []
-            total_hints += len(hints)
-            if max_hints is not None and len(hints) > max_hints:
+            warning_hints = [h for h in (payload.get("hint_details") or [])
+                             if isinstance(h, dict) and h.get("severity") == "warning"]
+            total_hints += len(warning_hints)
+            if max_hints is not None and len(warning_hints) > max_hints:
                 exceeded = True
             rows.append({
                 "file": path,
                 "format": payload.get("format"),
                 "size": payload.get("size"),
                 "entropy": payload.get("entropy"),
-                "hint_count": len(hints),
+                "hint_count": len(warning_hints),
+                "warning_hints": warning_hints,
                 "hints": hints,
                 "sha256": (payload.get("hashes") or {}).get("sha256"),
                 "json": json_name,
@@ -222,6 +235,21 @@ runs:
                   f"size={payload.get('size')} entropy={payload.get('entropy')} "
                   f"hints={len(hints)}")
 
+        baseline = os.environ.get("INPUT_BASELINE", "").strip()
+        if baseline:
+            if len(rows) != 1:
+                errors.append("baseline input requires exactly one triaged file")
+            elif not os.path.isfile(baseline):
+                errors.append(f"baseline file not found: {baseline}")
+            else:
+                cmp_run = subprocess.run(
+                    [sys.executable, "-I", "-m", "bintriage", "--no-color",
+                     "compare", baseline, str(output_dir / rows[0]["json"])],
+                    capture_output=True, text=True, env=env)
+                print(clean(cmp_run.stdout.strip()))
+                if cmp_run.returncode != 0:
+                    errors.append("baseline compare failed: "
+                                  + (cmp_run.stdout or cmp_run.stderr).strip())
         manifest = {
             "tool": "bintriage",
             "max_hints": max_hints,
@@ -296,6 +324,7 @@ runs:
       shell: bash
       env:
         INPUT_MAX_HINTS: ${{ inputs.max-hints }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
       run: |
         echo "::error::bintriage: at least one file exceeded max-hints=$INPUT_MAX_HINTS (see the step summary and the uploaded reports)"
         exit 1

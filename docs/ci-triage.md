@@ -135,41 +135,14 @@ and accept that the gate then only catches *additional* change. The
 reverse also holds: an unpacked malicious binary can have zero hints,
 so passing the gate is not a safety verdict.
 
-## Planned: a `baseline` input (not implemented yet)
+## Baseline compare gate
 
-There is **no `baseline` input today** — do not pass one; GitHub will
-warn about the unexpected input and nothing will be compared. It is
-documented here so the design is settled before it is built, and it
-will only be added once bintriage has a compare core to back it (a
-no-op input that silently does not gate would be worse than none).
-
-Planned shape, for when the compare core exists:
-
-```yaml
-with:
-  files: |
-    dist/**/*.exe
-  baseline: .github/bintriage-baseline.json   # planned, not yet accepted
-```
-
-- The baseline is a committed copy of a previous run's `manifest.json`
-  (per-file hint count, hint text, and hashes), produced by a
-  report-only run on a known-good build.
-- The gate then fails only on *new or increased* hints relative to
-  that baseline, instead of an absolute `max-hints` number — which is
-  what an intentionally UPX-packed build actually wants: its four
-  standing hints are in the baseline, and only a fifth, new hint
-  fails.
-- Open questions to settle with the compare core before shipping:
-  what identifies a file across runs (path vs SHA-256 — hashes change
-  every build, paths can be renamed), how added/removed files are
-  treated, how hint-text wording changes between bintriage versions
-  are handled, and the baseline update flow (who regenerates it, and
-  how a reviewer sees that the baseline itself was not tampered with
-  to silence a real change).
-
-Until then, calibrated `max-hints` or report-only (above) are the
-supported options.
+Pass `baseline: path/to/baseline.json` (a previous `info --json`
+report) with exactly one triaged file: the action runs
+`bintriage compare baseline new` and fails on format change, lost
+mitigation, or a new writable+executable section. `max-hints` counts
+warning-severity `hint_details` only; info noise (mostly-zero
+sections, media-heavy entropy) never fails the gate.
 
 ## Notes
 

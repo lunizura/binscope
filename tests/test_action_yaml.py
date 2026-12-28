@@ -63,7 +63,7 @@ def test_action_inputs_and_defaults(action_text):
 
 
 def test_action_steps_cover_the_contract(action_text):
-    assert "uses: actions/setup-python@v5" in action_text
+    assert "uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0" in action_text
     assert "uses: actions/upload-artifact@v4" in action_text
     assert "if: ${{ always() }}" in action_text          # artifact even on failure
     # Installs from the action's own repo checkout, not PyPI.
@@ -112,21 +112,17 @@ def test_every_python_invocation_is_isolated(action_text):
     assert "python -I -m bintriage --version" in run_text
     # Both per-file subprocesses (info + report) are isolated too.
     subprocess_calls = re.findall(r"\[sys\.executable,([^\]]*)\]", run_text)
-    assert len(subprocess_calls) == 2, subprocess_calls
+    assert len(subprocess_calls) == 3, subprocess_calls
     for args in subprocess_calls:
         assert args.strip().startswith('"-I", "-m", "bintriage"'), args
 
 
-def test_no_baseline_input_until_compare_core_exists(action_text):
-    # The baseline gate is designed in docs/ci-triage.md but must not
-    # exist as a no-op input before bintriage has a compare core: an
-    # accepted-but-ignored input would silently not gate.
-    assert not re.search(r"^  baseline:$", action_text, re.MULTILINE)
-    assert "INPUT_BASELINE" not in action_text
-    assert "inputs.baseline" not in action_text
+def test_baseline_input_wired_to_compare(action_text):
+    assert re.search(r"^  baseline:$", action_text, re.MULTILINE)
+    assert "INPUT_BASELINE: ${{ inputs.baseline }}" in action_text
+    assert '"compare", baseline' in action_text
     text = CI_DOCS.read_text(encoding="utf-8")
-    assert "no `baseline` input today" in text
-    assert "not implemented yet" in text
+    assert "Baseline compare gate" in text
 
 
 def test_ci_docs_marketplace_upx_and_isolation_caveats():
@@ -161,7 +157,7 @@ def test_action_yaml_parses_when_pyyaml_available(action_text):
     yaml = pytest.importorskip("yaml")
     doc = yaml.safe_load(action_text)
     assert doc["runs"]["using"] == "composite"
-    assert set(doc["inputs"]) == {"files", "max-hints", "python-version",
+    assert set(doc["inputs"]) == {"files", "max-hints", "baseline", "python-version",
                                   "output-dir", "artifact-name"}
     assert doc["inputs"]["files"]["required"] is True
     assert doc["inputs"]["max-hints"]["default"] == ""
