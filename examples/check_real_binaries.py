@@ -224,10 +224,11 @@ def parse_objdump_sections(text: str) -> tuple[dict, list[str] | None]:
             header["format"] = "elf"
             header["arch"] = _normalise_arch(fmt.split("-", 1)[1]
                                              if "-" in fmt else "")
-        elif fmt.startswith(("pei", "pe-")):
+        elif fmt.startswith(("pei-", "pe-")):
             header["format"] = "pe"
-            header["arch"] = _normalise_arch(fmt.rsplit("-", 1)[-1]
-                                             if fmt.endswith("64") else fmt)
+            # pei-x86-64 / pe-x86-64: arch is everything after the prefix,
+            # not the trailing "-64" (rsplit would yield just "64").
+            header["arch"] = _normalise_arch(fmt.split("-", 1)[1])
         elif "mach-o" in fmt:
             header["format"] = "macho"
     if not text or "Sections:" not in text:

@@ -984,9 +984,12 @@ def _render_text(result: dict) -> str:
                     f"external={check['external']!r} {check['detail']}")
     for failure in result["build_failures"]:
         lines.append(f"build failure {failure['name']}: {failure['error']}")
+    by_format = ", ".join(
+        "{}={}".format(fmt, b["files"])
+        for fmt, b in sorted(summary["by_format"].items()))
     lines.append(
         f"total: {summary['files']} files "
-        f"({', '.join(f'{fmt}={b['files']}' for fmt, b in sorted(summary['by_format'].items()))}), "
+        f"({by_format}), "
         f"{summary['agree']} agree, {summary['disagree']} disagree, "
         f"{summary['skipped']} skipped, agreement "
         f"{_pct(summary['agreement_rate'])} on {summary['decided']} "

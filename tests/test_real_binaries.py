@@ -126,6 +126,12 @@ def test_parse_objdump_and_sha256sum_outputs():
         "  0 .text 00000010 0000000000401000 0000000000401000 00001000 2**4\n")
     assert header == {"format": "elf", "arch": "x86-64"}
     assert names == [".text"]
+    # Windows objdump PE header: arch must not collapse to "64".
+    pe_header, _ = crb.parse_objdump_sections(
+        "python.exe:     file format pei-x86-64\n\nSections:\n"
+        "Idx Name Size VMA LMA File off Algn\n"
+        "  0 .text 00000010 0000000000401000 0000000000401000 00001000 2**4\n")
+    assert pe_header == {"format": "pe", "arch": "x86-64"}
     assert crb.parse_objdump_sections("garbage")[1] is None
     assert crb.parse_objdump_needed(
         "Dynamic Section:\n  NEEDED libc.so.6\n") == ["libc.so.6"]
