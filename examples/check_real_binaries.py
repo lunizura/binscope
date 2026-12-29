@@ -273,6 +273,15 @@ def _scalar_check(field, tool, bintriage_value, external_value):
     if bintriage_value is None:
         return _check(field, tool, "disagree", None, external_value,
                       "bintriage did not report this field")
+    # Fat/universal Mach-O: bintriage reports "x86-64, ARM64" while tools
+    # report one slice; agreement if the external arch is among them.
+    if field == "arch" and isinstance(bintriage_value, str) \
+            and "," in bintriage_value:
+        parts = [p.strip() for p in bintriage_value.split(",")]
+        status = "agree" if external_value in parts else "disagree"
+        return _check(field, tool, status, bintriage_value, external_value,
+                      "universal binary, external arch is one slice"
+                      if status == "agree" else "")
     status = "agree" if bintriage_value == external_value else "disagree"
     return _check(field, tool, status, bintriage_value, external_value)
 
@@ -305,6 +314,10 @@ def check_binary(path: str, tools: dict | None = None, runner=_run) -> dict:
                      [i["library"] for i in info.get("imports", [])
                       if i.get("library")])
     arch = _normalise_arch(info.get("arch")) if info.get("arch") else None
+    if info.get("bits") is None and arch and all(
+            a in ("x86-64", "ARM64") for a in
+            (p.strip() for p in arch.split(","))):
+        info = {**info, "bits": 64}  # universal 64-bit slices only
     checks: list[dict] = []
 
     def invoke(tool, args):
