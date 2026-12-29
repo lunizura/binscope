@@ -370,11 +370,21 @@ def check_binary(path: str, tools: dict | None = None, runner=_run) -> dict:
         checks.append(_scalar_check("format", "objdump",
                                     info.get("format"), header["format"]))
         checks.append(_scalar_check("arch", "objdump", arch, header["arch"]))
-        # BFD does not list the section-header string table.
-        checks.append(_set_check(
-            "sections", "objdump",
-            [s for s in sections if s != ".shstrtab"], names,
-            ".shstrtab excluded (objdump does not list it)"))
+        # BFD does not list the section-header string table. For Mach-O,
+        # bintriage names sections SEGMENT,section while objdump prints
+        # just __section, and BFD invents __auth_* pseudo-sections for
+        # chained-fixup data that are not real Mach-O sections.
+        mine = [s for s in sections if s != ".shstrtab"]
+        theirs = names
+        note = ".shstrtab excluded (objdump does not list it)"
+        if info.get("format") == "macho":
+            mine = [s.split(",", 1)[-1] for s in mine]
+            if theirs is not None:
+                theirs = [s for s in theirs
+                          if not s.startswith("__auth_")]
+            note = ("Mach-O segment prefix stripped; objdump __auth_* "
+                    "pseudo-sections excluded")
+        checks.append(_set_check("sections", "objdump", mine, theirs, note))
     stdout, why = invoke("objdump", ["-p"])
     if stdout is None:
         checks.append(_check("import_libraries", "objdump", "skipped",
